@@ -39,3 +39,13 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+.localdb/
+!.env.example
+test-results/
+*.log
+
+.testdb/
+preview.jpg
+check*.jpg
+.demo-preview/

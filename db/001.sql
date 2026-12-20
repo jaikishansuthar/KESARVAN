@@ -1,0 +1,18 @@
+create table if not exists "user"(id text primary key,name text not null,email text unique not null,"emailVerified" boolean not null,image text,"createdAt" timestamp,"updatedAt" timestamp);
+create table if not exists session(id text primary key,token text unique,"expiresAt" timestamp,"ipAddress" text,"userAgent" text,"userId" text references "user" on delete cascade,"createdAt" timestamp,"updatedAt" timestamp);
+create table if not exists account(id text primary key,"userId" text references "user" on delete cascade,"accountId" text,"providerId" text,password text,"accessToken" text,"refreshToken" text,"idToken" text,scope text,"accessTokenExpiresAt" timestamp,"refreshTokenExpiresAt" timestamp,"createdAt" timestamp,"updatedAt" timestamp);
+create table if not exists verification(id text primary key,identifier text,value text,"expiresAt" timestamp,"createdAt" timestamp,"updatedAt" timestamp);
+create table if not exists staff(uid text primary key references "user",role text check(role in ('owner','admin','store','inventory','editor','support')));
+create table if not exists products(slug text primary key,data jsonb not null,published boolean default false,verified boolean default false);
+create table if not exists variants(sku text primary key,product text references products,grams int check(grams>0),price int check(price>0),stock int check(stock>=0));
+create index if not exists variant_parent on variants(product);
+create table if not exists content(key text primary key,value text not null);
+create table if not exists coupons(code text primary key,percent int check(percent between 1 and 100),minimum int default 0,expires timestamptz);
+create table if not exists orders(id uuid primary key,uid text references "user",email text not null,details jsonb not null,total int not null,status text not null,payment text unique,shipment text,created timestamptz default now());
+create index if not exists by_owner on orders(uid,created);
+create table if not exists order_items(id uuid references orders,sku text references variants,qty int check(qty>0),snapshot jsonb not null,primary key(id,sku));
+create table if not exists reviews(uid text references "user",product text references products,rating int check(rating between 1 and 5),message text,approved boolean default false,primary key(uid,product));
+create table if not exists records(uid text references "user",kind text,data jsonb,created timestamptz default now());
+create table if not exists preferences(uid text references "user",kind text,data jsonb,primary key(uid,kind));
+create table if not exists events(id text primary key,created timestamptz default now());
+create table if not exists jobs(id uuid default gen_random_uuid() primary key,kind text,data jsonb,done boolean default false);
