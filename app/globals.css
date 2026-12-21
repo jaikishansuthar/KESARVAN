@@ -168,7 +168,7 @@ header:has(~ main > .hero)[data-scrolled="true"] {
 }
 .logo svg {
   width: 2.6em;
-  color: var(--gold);
+  color: #F9D497;
   margin-bottom: 4px;
 }
 
@@ -355,10 +355,10 @@ header :is(nav > a, .shop-menu > a, aside a, button):hover,
     ),
     linear-gradient(
       0deg,
-      #33010Acc,
+      #46131bcc,
       transparent 22%,
       transparent 78%,
-      #33010Aa6
+      #46131ba6
     );
 }
 .copy {
@@ -763,6 +763,33 @@ footer {
   color: var(--paper);
   font-size: 14px;
 }
+footer > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.footer-newsletter form {
+  grid-template-columns: minmax(0, 1fr);
+  margin-bottom: 0;
+}
+.footer-credits {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 20px;
+  border-top: 1px solid #eac78840;
+  padding-top: 20px;
+  font-size: 13px;
+}
+.footer-credits a {
+  color: #eac788;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.footer-credits a:is(:hover, :focus-visible) {
+  color: white;
+}
 footer .logo,
 footer output {
   color: white;
@@ -886,7 +913,7 @@ footer .btn {
   }
   .hero:after {
     background: linear-gradient(
-      var(--wine) calc(100% - 78vw),
+      var(--dark) calc(100% - 78vw),
       transparent calc(100% - 48vw),
       transparent 80%,
       #46131bdb 100%
@@ -996,8 +1023,12 @@ footer .btn {
     grid-template-columns: 1fr 1fr;
     gap: 18px;
   }
+  .footer-credits {
+    flex-direction: column;
+    align-items: center;
+  }
   footer > div:first-child,
-  footer > div:last-child {
+  footer > .footer-newsletter {
     grid-column: span 2;
   }
   .filters > * {

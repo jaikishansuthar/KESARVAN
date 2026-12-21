@@ -1,6 +1,6 @@
 import { Analytics } from "@/app/analytics";
 import { Form } from "@/app/forms";
-import { nav } from "@/lib/data";
+import { brand, nav } from "@/lib/data";
 import { demo } from "@/lib/db";
 import { Logo } from "./Logo";
 import { links, policies } from "./navigation";
@@ -30,7 +30,7 @@ export function Footer({ contact }: { contact: string }) {
         )}
         {links(policies)}
       </div>
-      <div>
+      <div className="footer-newsletter">
         <strong>Sweet updates</strong>
         <Form action="newsletter" fields={["email"]} label="Subscribe">
           <label>
@@ -39,6 +39,22 @@ export function Footer({ contact }: { contact: string }) {
           </label>
         </Form>
       </div>
+      <small className="footer-credits">
+        <span>
+          {brand} &copy; {new Date().getFullYear()} | All rights reserved.
+        </span>
+        <div>
+          <span>Made by{" "}</span>
+          {/* <a
+            href="https://jaikishan.vercel.app"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="no-underline"
+          > */}
+          <span className="text-[#F9D497] no-underline ">JaiDev</span>
+          {/* </a> */}
+        </div>
+      </small>
     </footer>
   );
 }
