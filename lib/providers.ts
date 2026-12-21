@@ -1,4 +1,11 @@
 export async function gateway(path: string, body?: unknown) {
+  if (
+    !process.env.RAZOR_KEY ||
+    !process.env.RAZOR_SECRET ||
+    (process.env.DEMO_MODE === "true" &&
+      !process.env.RAZOR_KEY.startsWith("rzp_test_"))
+  )
+    throw Error("Payment unavailable");
   const auth = Buffer.from(
     process.env.RAZOR_KEY + ":" + process.env.RAZOR_SECRET,
   ).toString("base64");

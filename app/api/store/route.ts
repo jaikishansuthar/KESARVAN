@@ -1,3 +1,5 @@
+import { reconcile } from "@/lib/payment";
+import { createHmac } from "node:crypto";
 import { localImage } from "@/lib/data";
 import { sql } from "drizzle-orm";
 import { db, rows, demo } from "@/lib/db";
@@ -8,9 +10,13 @@ import { z } from "zod";
 const json = Response.json;
 const items = z
   .array(
-    z.object({ sku: z.string().max(80), qty: z.number().int().min(1).max(50) }),
+    z.strictObject({
+      sku: z.string().min(1).max(80),
+      qty: z.number().int().min(1).max(50),
+    }),
   )
-  .max(100);
+  .max(100)
+  .refine((lines) => new Set(lines.map((i) => i.sku)).size === lines.length);
 const email = z.email().max(200),
   pin = z.string().regex(/^[1-9]\d{5}$/),
   str = z.string().trim().min(1).max(500);
@@ -93,31 +99,36 @@ export async function POST(req: Request) {
       });
     }
     if (a === "verify") {
+      const [o] = await rows(
+        sql`select payment from orders where id=${z.uuid().parse(b.id)} and uid is not distinct from ${uid}::text`,
+      );
+      const pid = z
+        .string()
+        .regex(/^pay_[a-zA-Z0-9]+$/)
+        .parse(b.payment);
       if (
+        !o?.payment ||
+        o.payment !== b.order ||
         !valid(
-          b.order + "|" + b.payment,
+          o.payment + "|" + pid,
           b.signature,
           process.env.RAZOR_SECRET || "",
         )
       )
         throw Error();
-      const p = await gateway("payments/" + encodeURIComponent(b.payment));
-      if (
-        p.status !== "captured" ||
-        p.order_id !== b.order ||
-        p.currency !== "INR"
-      )
+      const p = await gateway("payments/" + pid);
+      if (p.id !== pid || p.order_id !== o.payment || !(await reconcile(p)))
         throw Error("Awaiting capture");
-      await db().execute(
-        sql`update orders set status='Paid' where payment=${b.order} and total=${p.amount} and status='Pending'`,
-      );
-      const paid = await rows(
-        sql`select id from orders where payment=${b.order} and total=${p.amount} and status in ('Paid','Packed','Dispatched','Delivered')`,
-      );
-      if (!paid.length) throw Error("Awaiting capture");
       return json({ message: "Payment checked" });
     }
     if (a === "quote" || a === "order") {
+      const base = {
+        id: z.uuid(),
+        items: items.min(1),
+        code: z.string().max(60),
+        action: z.enum(["quote", "order"]),
+      };
+      if (a === "quote") z.strictObject(base).parse(b);
       const lines = items
         .min(1)
         .parse(b.items)
@@ -136,6 +147,26 @@ export async function POST(req: Request) {
         throw Error();
       const id = z.uuid().parse(b.id);
       const result = await db().transaction(async (tx) => {
+        if (a === "order") {
+          const fingerprint = createHmac(
+            "sha256",
+            process.env.BETTER_AUTH_SECRET!,
+          )
+            .update(JSON.stringify(["order", uid, b]))
+            .digest("hex");
+          const claim = await rows(
+            sql`insert into checkout_requests(id,fingerprint) values(${id},${fingerprint}) on conflict do nothing returning id`,
+            tx,
+          );
+          if (!claim.length) {
+            const [previous] = await rows(
+              sql`select response from checkout_requests where id=${id} and fingerprint=${fingerprint}`,
+              tx,
+            );
+            if (!previous?.response) throw Error();
+            return previous.response;
+          }
+        }
         let subtotal = 0,
           weight = 0,
           percent = 0;
@@ -155,18 +186,29 @@ export async function POST(req: Request) {
         if (b.code) {
           const c = (
             await rows(
-              sql`select percent from coupons where code=${str.parse(b.code).toUpperCase()} and minimum<=${subtotal} and (expires is null or expires>now())`,
+              sql`select percent,max_uses from coupons where code=${str.parse(b.code).toUpperCase()} and minimum<=${subtotal} and (expires is null or expires>now()) for update`,
               tx,
             )
           )[0];
           if (!c) throw Error("Coupon not applicable");
+          const [usage] = await rows(
+            sql`select count(*) as used from redemptions where code=${b.code.trim().toUpperCase()}`,
+            tx,
+          );
+          if (Number(usage.used) >= Number(c.max_uses))
+            throw Error("Coupon not applicable");
           percent = Number(c.percent);
         }
         const quote = totals(subtotal, percent);
-        if (a === "quote") return quote;
-        if (b.total !== quote.total) throw Error("Total changed");
+        const token = createHmac("sha256", process.env.BETTER_AUTH_SECRET!)
+          .update(JSON.stringify(["quote", uid, id, lines, b.code, quote]))
+          .digest("hex");
+        if (a === "quote") return { ...quote, token };
+        if (b.token !== token) throw Error("Total changed");
         const details = z
-          .object({
+          .strictObject({
+            ...base,
+            token: z.string(),
             name: str,
             email,
             phone: z.string().regex(/^[6-9]\d{9}$/),
@@ -179,10 +221,26 @@ export async function POST(req: Request) {
             code: z.string().max(60),
           })
           .parse(b);
+        const {
+          name,
+          email: contact,
+          phone,
+          address,
+          city,
+          state,
+          pin: postcode,
+          method,
+          gift,
+          code,
+        } = details;
         await delivery(details.pin, weight / 1000, !online);
         await tx.execute(
-          sql`insert into orders(id,uid,email,details,total,status) values(${id},${uid},${details.email.toLowerCase()},${JSON.stringify({ ...details, ...quote })},${quote.total},${online ? "Pending" : "Confirmed"})`,
+          sql`insert into orders(id,uid,email,details,total,status) values(${id},${uid},${details.email.toLowerCase()},${JSON.stringify({ name, email: contact, phone, address, city, state, pin: postcode, method, gift, code, ...quote })},${quote.total},${online ? "Pending" : "Confirmed"})`,
         );
+        if (code)
+          await tx.execute(
+            sql`insert into redemptions values(${id},${code.trim().toUpperCase()})`,
+          );
         for (const { sku, qty, v } of snapshots) {
           await tx.execute(
             sql`update variants set stock=stock-${qty} where sku=${sku}`,
@@ -194,23 +252,49 @@ export async function POST(req: Request) {
         await tx.execute(
           sql`insert into jobs(kind,data) values('receipt',${JSON.stringify({ id, email: details.email })})`,
         );
+        const response: Record<string, unknown> = { ...quote };
         if (online) {
           const order = await gateway("orders", {
             amount: quote.total,
             currency: "INR",
             receipt: id,
           });
+          if (
+            !/^order_[a-zA-Z0-9]+$/.test(order.id) ||
+            order.amount !== quote.total ||
+            order.currency !== "INR" ||
+            order.receipt !== id
+          )
+            throw Error();
           await tx.execute(
             sql`update orders set payment=${order.id} where id=${id}`,
           );
-          return { ...quote, order: order.id, key: process.env.RAZOR_KEY };
+          Object.assign(response, {
+            order: order.id,
+            key: process.env.RAZOR_KEY,
+          });
         }
-        return quote;
+        await tx.execute(
+          sql`update checkout_requests set response=${JSON.stringify(response)} where id=${id}`,
+        );
+        return response;
       });
       return json(result);
     }
     if (!u) return json({ error: "Sign in required" }, { status: 401 });
     if (a === "address" || a === "bag") {
+      if (a === "bag") {
+        const lines = items.parse(b.items);
+        for (const l of lines)
+          if (
+            !(
+              await rows(
+                sql`select 1 from variants v join products p on p.slug=v.product where v.sku=${l.sku} and v.stock>=${l.qty} and published and (verified or ${demo})`,
+              )
+            ).length
+          )
+            throw Error("Insufficient stock");
+      }
       const data =
         a === "bag"
           ? {
@@ -258,16 +342,29 @@ export async function POST(req: Request) {
         );
       if (a === "coupon")
         await tx.execute(
-          sql`insert into coupons values(${str.parse(b.code).toUpperCase()},${+b.percent},${+b.minimum},${b.expires || null}) on conflict(code) do update set percent=excluded.percent,minimum=excluded.minimum,expires=excluded.expires`,
+          sql`insert into coupons(code,percent,minimum,expires,max_uses) values(${str.max(60).parse(b.code).toUpperCase()},${z.coerce.number().int().min(1).max(100).parse(b.percent)},${z.coerce.number().int().nonnegative().parse(b.minimum)},${b.expires ? z.iso.datetime({ offset: true }).parse(b.expires) : null},${z.coerce
+            .number()
+            .int()
+            .positive()
+            .parse(
+              b.limit || 100,
+            )}) on conflict(code) do update set percent=excluded.percent,minimum=excluded.minimum,expires=excluded.expires,max_uses=case when ${!!b.limit} then excluded.max_uses else coupons.max_uses end`,
         );
       if (a === "approve")
         await tx.execute(
           sql`update reviews set approved=${!!b.approved} where uid=${b.uid} and product=${b.product}`,
         );
-      if (a === "status")
-        await tx.execute(
-          sql`update orders set status=${z.enum(["Packed", "Dispatched", "Delivered"]).parse(b.status)},shipment=${b.shipment || null} where id=${b.id} and status in ('Confirmed','Paid','Packed','Dispatched')`,
+      if (a === "status") {
+        const status = z
+          .enum(["Packed", "Dispatched", "Delivered"])
+          .parse(b.status);
+        const shipment = b.shipment ? str.parse(b.shipment) : null;
+        const changed = await rows(
+          sql`update orders set status=${status},shipment=coalesce(shipment,${shipment}::text) where id=${z.uuid().parse(b.id)} and ((status in ('Confirmed','Paid') and ${status}='Packed') or (status='Packed' and ${status}='Dispatched') or (status='Dispatched' and ${status}='Delivered')) and not exists(select 1 from operations where order_id=orders.id and not completed) returning id`,
+          tx,
         );
+        if (!changed.length) throw Error();
+      }
       if (a === "product") {
         const { slug, variants, published, verified, ...data } = z
           .object({
@@ -315,7 +412,7 @@ export async function POST(req: Request) {
       }
       if (a === "variant")
         await tx.execute(
-          sql`update variants set stock=${+b.stock}, price=${+b.price} where sku=${str.parse(b.sku)}`,
+          sql`update variants set stock=${z.coerce.number().int().nonnegative().parse(b.stock)}, price=${z.coerce.number().int().positive().parse(b.price)} where sku=${str.parse(b.sku)}`,
         );
       await tx.execute(
         sql`insert into records(uid,kind,data) values(${uid},'audit',${JSON.stringify({ action: a, key: b.key || b.id || b.sku || b.product?.slug })})`,

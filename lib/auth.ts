@@ -18,10 +18,12 @@ export async function mail(to: string, subject: string, text: string) {
 }
 function configure() {
   return betterAuth({
+    logger: { disabled: true },
     database: drizzleAdapter(db(), { provider: "pg", schema }),
     emailAndPassword: {
       enabled: true,
       minPasswordLength: 10,
+      revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ user, url }) =>
         mail(
           user.email,

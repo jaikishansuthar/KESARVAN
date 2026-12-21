@@ -49,3 +49,7 @@ test-results/
 preview.jpg
 check*.jpg
 .demo-preview/
+*.dump
+*.p12
+*.key
+*.pfx

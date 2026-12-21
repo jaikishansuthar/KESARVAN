@@ -21,6 +21,15 @@ export function Analytics({ ga, clarity }: { ga?: string; clarity?: string }) {
   }
   useEffect(() => {
     if (status !== "yes") return;
+    if (ga && !window.gtag) {
+      const w = window as Window & { dataLayer?: unknown[] };
+      w.dataLayer ??= [];
+      window.gtag = function (...args) {
+        w.dataLayer!.push(args);
+      };
+      window.gtag("js", new Date());
+      window.gtag("config", ga, { send_page_view: true });
+    }
     const event = path.startsWith("/product/")
       ? "view_item"
       : path === "/cart"
@@ -33,7 +42,7 @@ export function Analytics({ ga, clarity }: { ga?: string; clarity?: string }) {
               ? "view_item_list"
               : "page_view";
     window.gtag?.("event", event, { page_path: path });
-  }, [path, status]);
+  }, [path, status, ga]);
   if (!status) return null;
   return (
     <>
@@ -57,11 +66,6 @@ export function Analytics({ ga, clarity }: { ga?: string; clarity?: string }) {
       {status === "yes" && ga && (
         <>
           <Script src={"https://www.googletagmanager.com/gtag/js?id=" + ga} />
-          <Script id="ga">
-            {'window.dataLayer=window.dataLayer||[];window.gtag=function(){dataLayer.push(arguments)};gtag("js",new Date());gtag("config",' +
-              JSON.stringify(ga) +
-              ",{send_page_view:true});"}
-          </Script>
         </>
       )}
       {status === "yes" && clarity && (

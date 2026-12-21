@@ -57,7 +57,7 @@ test("competing orders cannot oversell or replay", async ({ request }) => {
   const order = {
     action: "order",
     items: [{ sku: "BK101-250", qty: 15 }],
-    total: 315000,
+
     code: "",
     method: "cod",
     name: "Buyer",
@@ -69,16 +69,29 @@ test("competing orders cannot oversell or replay", async ({ request }) => {
     pin: "334001",
     gift: "",
   };
+  const tokens = new Map<string, string>();
   const post = (id: string) =>
     request.post("/api/store", {
       headers: { origin: "http://localhost:3249" },
-      data: { ...order, id },
+      data: { ...order, id, token: tokens.get(id) },
     });
   const ids = [crypto.randomUUID(), crypto.randomUUID()];
+  for (const id of ids)
+    tokens.set(
+      id,
+      (
+        await (
+          await request.post("/api/store", {
+            headers: { origin: "http://localhost:3249" },
+            data: { action: "quote", code: "", items: order.items, id },
+          })
+        ).json()
+      ).token,
+    );
   const results = await Promise.all(ids.map(post));
   expect(results.map((r) => r.status()).sort()).toEqual([200, 400]);
   expect((await post(ids[results.findIndex((r) => r.ok())])).status()).toBe(
-    400,
+    200,
   );
 });
 test("homepage lab sample", async ({ page }) => {

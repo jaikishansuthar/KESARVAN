@@ -71,9 +71,9 @@ export function Form({
                   : body,
               );
           if (action === "logout") {
-            localStorage.removeItem("bikaner");
+            localStorage.removeItem("guest-bag");
             useBag.setState({ items: [], wish: [] });
-            localStorage.removeItem("bikaner");
+            localStorage.removeItem("guest-bag");
             router.replace("/");
             router.refresh();
           } else if (["login", "register", "reset"].includes(action)) {
@@ -127,6 +127,7 @@ export function Form({
   );
 }
 type Quote = {
+  token: string;
   subtotal: number;
   shipping: number;
   discount: number;
@@ -234,7 +235,7 @@ export function Checkout({
                 items,
                 id,
                 code,
-                total: quote?.total,
+                token: quote?.token,
               });
               if (!d.order) return done();
               const Razorpay = (
@@ -252,6 +253,7 @@ export function Checkout({
                   try {
                     await send({
                       action: "verify",
+                      id,
                       order: r.razorpay_order_id,
                       payment: r.razorpay_payment_id,
                       signature: r.razorpay_signature,

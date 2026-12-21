@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 const env = {
   ...process.env,
   SERVER_RUNNING: "1",
@@ -6,11 +6,23 @@ const env = {
   DEMO_MODE: "true",
   DATABASE_URL: "",
   LOCAL_DB: ".testdb/run-" + Date.now(),
+  BETTER_AUTH_SECRET: crypto.randomUUID() + crypto.randomUUID(),
+  RAZOR_SECRET: "",
+  RAZOR_WEBHOOK_SECRET: crypto.randomUUID(),
+  SHIPROCKET_TOKEN: "",
+  CRON_SECRET: "",
   RAZOR_KEY: "",
   RESEND_KEY: "",
   GA_ID: "",
   CLARITY_ID: "",
 };
+if (
+  spawnSync(process.execPath, ["--import", "tsx", "tests/fixture.ts"], {
+    env,
+    stdio: "inherit",
+  }).status !== 0
+)
+  throw Error("Fixture setup failed");
 const server = spawn(
   process.execPath,
   ["node_modules/next/dist/bin/next", "start", "-p", "3249"],
@@ -35,4 +47,3 @@ try {
 } finally {
   server.kill();
 }
-

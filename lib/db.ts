@@ -33,8 +33,20 @@ export async function rows<T = Record<string, string>>(
 }
 export async function migrate(seed = false) {
   await db().transaction(async (tx) => {
-    for (const s of readFileSync("db/001.sql", "utf8").split(";"))
-      if (s.trim()) await tx.execute(sql.raw(s));
+    for (const file of ["db/001.sql", "db/002.sql"])
+      for (const s of readFileSync(file, "utf8").split(";"))
+        if (s.trim()) await tx.execute(sql.raw(s));
+    if (
+      !(
+        await rows(
+          sql`select 1 from pg_constraint where conrelid='order_items'::regclass and conname='line_limit'`,
+          tx,
+        )
+      ).length
+    )
+      await tx.execute(
+        sql`alter table order_items add constraint line_limit check(qty between 1 and 50)`,
+      );
     if (
       !seed ||
       (await rows(sql`select slug from products limit 1`, tx)).length

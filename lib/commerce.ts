@@ -10,6 +10,8 @@ export function totals(subtotal: number, percent = 0) {
   };
 }
 export function valid(body: string, signature: string, key: string) {
+  if (typeof signature !== "string" || !/^[a-f0-9]{64}$/i.test(signature))
+    return false;
   const digest = createHmac("sha256", key).update(body).digest();
   const bytes = Buffer.from(signature, "hex");
   return (

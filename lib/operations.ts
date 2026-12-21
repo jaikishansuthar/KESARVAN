@@ -1,12 +1,13 @@
 import { db, rows, demo } from "./db";
 import { sql } from "drizzle-orm";
 import { gateway, ship } from "./providers";
+import { capture, reconcile } from "./payment";
 import { mail } from "./auth";
 export async function release(id: string, status: "Expired" | "Cancelled") {
   await db().transaction(async (tx) => {
     const from = status === "Expired" ? "Pending" : "Confirmed";
     const changed = await rows(
-      sql`update orders set status=${status} where id=${id} and status=${from} and shipment is null returning id`,
+      sql`update orders set status=${status} where id=${id} and status=${from} and shipment is null and not exists(select 1 from operations where order_id=orders.id) returning id`,
       tx,
     );
     if (changed.length)
@@ -16,15 +17,33 @@ export async function release(id: string, status: "Expired" | "Cancelled") {
   });
 }
 export async function processJobs() {
-  for (const o of await rows(
+  for (const o of await rows<{ id: string; payment: string; total: number }>(
     sql`select id,payment,total from orders where status='Pending' and created<now()-interval '30 minutes' limit 20`,
   )) {
     const order = await gateway("orders/" + o.payment);
-    if (order.status === "paid" && order.amount_paid === o.total)
-      await db().execute(
-        sql`update orders set status='Paid' where id=${o.id} and status='Pending'`,
-      );
-    else if (order.status === "created") await release(o.id, "Expired");
+    if (
+      order.id !== o.payment ||
+      order.currency !== "INR" ||
+      order.amount !== o.total ||
+      order.receipt !== o.id
+    ) {
+      console.warn("Provider order mismatch");
+      continue;
+    }
+    if (order.status === "paid" && order.amount_paid === o.total) {
+      const payments = await gateway("orders/" + o.payment + "/payments");
+      const p = payments.items.find((item: unknown) => {
+        const r = capture.safeParse(item);
+        return (
+          r.success &&
+          r.data.order_id === o.payment &&
+          r.data.amount === o.total
+        );
+      });
+      if (p) await reconcile(p);
+      else console.warn("Capture needs review");
+    } else if (order.status === "created" && order.amount_paid === 0)
+      await release(o.id, "Expired");
   }
   if (!process.env.RESEND_KEY || demo) return;
   await db().transaction(async (tx) => {
@@ -68,6 +87,25 @@ type Address = {
 export async function handleOrder(action: string, id: string, uid: string) {
   if (action === "cancel") return release(id, "Cancelled");
   if (demo || !["refund", "dispatch"].includes(action)) throw Error();
+  // Commit a claim before external I/O. Ambiguous outcomes require manual reconciliation.
+  const claim = await db().transaction(async (tx) => {
+    const [o] = await rows(
+      sql`select status,shipment,payment from orders where id=${id} for update`,
+      tx,
+    );
+    if (
+      !o ||
+      (action === "refund"
+        ? !o.payment || !["Paid", "Delivered"].includes(o.status)
+        : o.shipment || !["Paid", "Confirmed", "Packed"].includes(o.status))
+    )
+      throw Error();
+    return rows(
+      sql`insert into operations(order_id,action) select ${id},${action} where not exists(select 1 from operations where order_id=${id} and not completed) on conflict do nothing returning order_id`,
+      tx,
+    );
+  });
+  if (!claim.length) throw Error();
   await db().transaction(async (tx) => {
     const [o] = await rows<{
       details: Address;
@@ -81,10 +119,14 @@ export async function handleOrder(action: string, id: string, uid: string) {
       if (!o.payment || !["Paid", "Delivered"].includes(o.status))
         throw Error();
       const payments = await gateway("orders/" + o.payment + "/payments");
-      const p = payments.items.find(
-        (p: { status: string; amount: number; amount_refunded: number }) =>
-          p.status === "captured" && p.amount === o.total && !p.amount_refunded,
-      );
+      const p = payments.items.find((item: unknown) => {
+        const r = capture.safeParse(item);
+        return (
+          r.success &&
+          r.data.order_id === o.payment &&
+          r.data.amount === o.total
+        );
+      });
       if (!p) throw Error();
       const refund = await gateway("payments/" + p.id + "/refund", {
         amount: o.total,
@@ -145,6 +187,9 @@ export async function handleOrder(action: string, id: string, uid: string) {
         sql`update orders set shipment=${String(result.shipment_id)},status='Packed' where id=${id}`,
       );
     }
+    await tx.execute(
+      sql`update operations set completed=true where order_id=${id} and action=${action}`,
+    );
     await tx.execute(
       sql`insert into records(uid,kind,data) values(${uid},'audit',${JSON.stringify({ action, id })})`,
     );

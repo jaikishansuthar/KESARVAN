@@ -181,9 +181,9 @@ export default async function Admin() {
             <summary>Coupons</summary>
             <Form
               action="coupon"
-              fields={["code", "percent", "minimum", "expires"]}
+              fields={["code", "percent", "minimum", "expires", "limit"]}
             >
-              Minimum in paise · ISO expiry
+              Minimum in paise · ISO expiry · maximum uses (default 100)
             </Form>
           </details>
         </>

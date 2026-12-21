@@ -90,19 +90,18 @@ export function Header({
   useEffect(() => {
     if ("serviceWorker" in navigator)
       navigator.serviceWorker.register("/sw.js").catch(() => {});
-    const key = "bikaner";
+    const key = "guest-bag";
+    localStorage.removeItem("bikaner");
     let active = true;
     async function hydrate() {
       const local = JSON.parse(localStorage.getItem(key) || "{}");
-      const saved =
-        signed &&
-        !useBag.getState().items.length &&
-        !useBag.getState().wish.length
-          ? await fetch("/api/store")
-              .then((r) => r.json())
-              .catch(() => null)
-          : null;
-      if (!active) return;
+      const saved = signed
+        ? await fetch("/api/store")
+            .then((r) => r.json())
+            .catch(() => null)
+        : null;
+      if (!active || (signed && !saved)) return;
+      if (signed) localStorage.removeItem(key);
       set({
         items: saved?.items ?? local.items ?? [],
         wish: saved?.wish ?? local.wish ?? [],
@@ -113,7 +112,7 @@ export function Header({
     const unsub = useBag.subscribe(({ items, wish }, prev) => {
       if (prev.items === items && prev.wish === wish) return;
       const data = JSON.stringify({ items, wish });
-      localStorage.setItem(key, data);
+      if (!signed) localStorage.setItem(key, data);
       if (signed) {
         clearTimeout(timer);
         timer = setTimeout(
@@ -130,6 +129,7 @@ export function Header({
     });
     return () => {
       active = false;
+      clearTimeout(timer);
       unsub();
     };
   }, [signed]);

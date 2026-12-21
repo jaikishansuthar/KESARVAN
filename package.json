@@ -7,6 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "scan": "node tests/secrets.mjs",
+    "test:db": "node tests/grants.mjs",
     "test": "vitest run tests/commerce.test.ts",
     "e2e": "node --env-file-if-exists=.env.local tests/run.mjs",
     "migrate": "node --env-file-if-exists=.env.local --import tsx db/setup.ts",
