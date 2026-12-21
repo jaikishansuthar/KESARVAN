@@ -1,6 +1,7 @@
-import { renderStore, titleFor } from "../site";
+import { renderStore } from "@/app/site";
 import { photo } from "@/lib/data";
-import { catalog } from "@/lib/db";
+import { storefrontCatalog } from "@/lib/storefront";
+import { titleFor } from "@/components/layout/navigation";
 export const dynamic = "force-dynamic";
 type Props = {
   params: Promise<{ path: string[] }>;
@@ -12,7 +13,7 @@ export default async function Page({ params, searchParams }: Props) {
 export async function generateMetadata({ params, searchParams }: Props) {
   const path = (await params).path.join("/"),
     p = path.startsWith("product/")
-      ? (await catalog()).find((p) => "product/" + p.slug === path)
+      ? (await storefrontCatalog()).find((p) => "product/" + p.slug === path)
       : null;
   return {
     title: p?.name || titleFor(path),

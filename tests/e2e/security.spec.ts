@@ -114,6 +114,7 @@ test("editor cannot read orders or change status", async ({ request: r }) => {
   await login(r, "editor");
   const html = await (await r.get("/admin")).text();
   expect(html).toContain("Store operations");
+  expect(html).not.toMatch(/<(header|footer)\b/);
   expect(html).not.toContain("test@example.com");
   expect(await post(r, { action: "status" })).toBe(403);
 });

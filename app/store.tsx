@@ -1,30 +1,23 @@
 "use client";
 import { create } from "zustand";
 import { useEffect, useRef, useState } from "react";
-import { Dialog } from "radix-ui";
 import {
+  ArrowDown,
+  ArrowLeft,
   ArrowRight,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Heart,
-  Menu,
-  Search,
   ShoppingBag,
-  UserRound,
   X,
   Gift,
-  Truck,
   Minus,
   Plus,
   Share2,
 } from "lucide-react";
 import {
-  brand,
   photo,
-  matches,
   categories,
-  nav,
   slug,
   pics,
   money,
@@ -32,9 +25,9 @@ import {
   Item,
 } from "@/lib/data";
 import { useRouter } from "next/navigation";
-import { motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Image, { getImageProps } from "next/image";
-import Link from "next/link";
+import Link from "@/components/layout/StoreLink";
 type State = { items: Item[]; wish: string[]; panel: string };
 export const useBag = create<State>(() => ({ items: [], wish: [], panel: "" }));
 const set = useBag.setState;
@@ -60,199 +53,6 @@ function toggle(id: string) {
     wish: wish.includes(id) ? wish.filter((s) => s !== id) : [...wish, id],
   });
 }
-export function Logo() {
-  return (
-    <Link className="logo" href="/">
-      <svg
-        viewBox="0 0 120 38"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.65"
-        aria-hidden
-      >
-        <path d="M1 36h118M10 32h100M20 32V20h20v12m40 0V20h20v12M18 20q0-6 12-10 12 4 12 10m36 0q0-6 12-10 12 4 12 10M30 10V5m60 5V5M43 32V16h34v16M40 16Q40 9 60 4q20 5 20 12M60 4V0M51 32v-8q9-12 18 0v8M26 32v-6q4-6 8 0v6m52 0v-6q4-6 8 0v6M11 32V22L7 26m102 6V22l4 4" />
-      </svg>
-      {brand}
-    </Link>
-  );
-}
-export function Header({
-  products,
-  announcement,
-  signed,
-}: {
-  products: Product[];
-  announcement: string;
-  signed: boolean;
-}) {
-  const { items, panel, wish } = useBag();
-  const [q, Q] = useState("");
-  useEffect(() => {
-    if ("serviceWorker" in navigator)
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
-    const key = "guest-bag";
-    localStorage.removeItem("bikaner");
-    let active = true;
-    async function hydrate() {
-      const local = JSON.parse(localStorage.getItem(key) || "{}");
-      const saved = signed
-        ? await fetch("/api/store")
-            .then((r) => r.json())
-            .catch(() => null)
-        : null;
-      if (!active || (signed && !saved)) return;
-      if (signed) localStorage.removeItem(key);
-      set({
-        items: saved?.items ?? local.items ?? [],
-        wish: saved?.wish ?? local.wish ?? [],
-      });
-    }
-    hydrate();
-    let timer: ReturnType<typeof setTimeout>;
-    const unsub = useBag.subscribe(({ items, wish }, prev) => {
-      if (prev.items === items && prev.wish === wish) return;
-      const data = JSON.stringify({ items, wish });
-      if (!signed) localStorage.setItem(key, data);
-      if (signed) {
-        clearTimeout(timer);
-        timer = setTimeout(
-          () =>
-            fetch("/api/store", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ action: "bag", items, wish }),
-              keepalive: true,
-            }),
-          20,
-        );
-      }
-    });
-    return () => {
-      active = false;
-      clearTimeout(timer);
-      unsub();
-    };
-  }, [signed]);
-  const links = Object.entries(nav).map(([name, path]) => (
-    <div key={path}>
-      <Link href={"/" + path}>
-        {name}
-        {path === "shop" && <ChevronDown size={14} />}
-      </Link>
-      {path === "shop" && (
-        <div className="mega">
-          {categories.map((c, i) => (
-            <Link key={c} href={"/category/" + slug(c)}>
-              <Image
-                width={54}
-                height={54}
-                src={"/" + pics[i] + ".webp"}
-                alt=""
-              />
-              {c}
-            </Link>
-          ))}
-        </div>
-      )}
-    </div>
-  ));
-  return (
-    <>
-      <a href="#main" className="skip">
-        Skip to content
-      </a>
-      <div className="notice">
-        <span>✦</span>
-        <Truck size={17} />
-        {announcement}
-        <span>✦</span>
-      </div>
-      <header>
-        <button
-          className="mobile"
-          aria-label="Menu"
-          onClick={() => set({ panel: "Menu" })}
-        >
-          <Menu />
-        </button>
-        <Logo />
-        <nav>{links}</nav>
-        <aside>
-          <button aria-label="Search" onClick={() => set({ panel: "Search" })}>
-            <Search />
-          </button>
-          <Link aria-label="Account" href={signed ? "/account" : "/login"}>
-            <UserRound />
-          </Link>
-          <Link aria-label="Wishlist" href="/wishlist">
-            <Heart fill={wish.length ? "currentColor" : "none"} />
-          </Link>
-          <button
-            aria-label="Shopping bag"
-            onClick={() => set({ panel: "Shopping bag" })}
-          >
-            <ShoppingBag />
-            <b>{items.reduce((n, i) => n + i.qty, 0)}</b>
-          </button>
-        </aside>
-      </header>
-      <Dialog.Root open={!!panel} onOpenChange={() => set({ panel: "" })}>
-        <Dialog.Portal>
-          <Dialog.Overlay className="shade" />
-          <Dialog.Content
-            className="drawer"
-            aria-describedby={undefined}
-            onClick={(e) => {
-              if ((e.target as Element).closest("a")) set({ panel: "" });
-            }}
-          >
-            <Dialog.Title>{panel}</Dialog.Title>
-            <Dialog.Close aria-label="Close">
-              <X />
-            </Dialog.Close>
-            {panel === "Menu" ? (
-              <>
-                <button onClick={() => set({ panel: "Search" })}>
-                  <Search /> Search products
-                </button>
-                {links}
-                <Link href="/account">Account</Link>
-                <Link href="/wishlist">Wishlist</Link>
-              </>
-            ) : panel === "Search" ? (
-              <>
-                <form action="/search">
-                  <input
-                    type="search"
-                    name="q"
-                    aria-label="Search"
-                    placeholder="Search sweets, namkeen, gifts…"
-                    value={q}
-                    onChange={(e) => Q(e.target.value)}
-                  />
-                </form>
-                {products
-                  .filter((p) => matches(p, q))
-                  .slice(0, 6)
-                  .map((p) => (
-                    <Link key={p.slug} href={"/product/" + p.slug}>
-                      <Image height={60} width={60} src={photo(p)} alt="" />
-                      {p.name}
-                    </Link>
-                  ))}
-                <Link href={"/search?q=" + encodeURIComponent(q)}>
-                  View results <ArrowRight />
-                </Link>
-              </>
-            ) : (
-              <Cart products={products} />
-            )}
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
-    </>
-  );
-}
 export function Hero({ cms: c }: { cms: Record<string, string> }) {
   const [i, I] = useState(0);
   const slides = [
@@ -260,13 +60,13 @@ export function Hero({ cms: c }: { cms: Record<string, string> }) {
     [
       "Gifts to Remember",
       "Choose a celebration box or bring your favourite sweets together in a custom selection.",
-      "/3.webp",
+      "/hero2.webp",
       "gift-hampers",
     ],
     [
       "Bikaneri Namkeen",
       "Explore crisp bhujia, savoury mixtures and spiced snacks for tea time.",
-      "/2.webp",
+      "/hero-namkeen.webp",
       "namkeen",
     ],
   ];
@@ -274,6 +74,12 @@ export function Hero({ cms: c }: { cms: Record<string, string> }) {
   const ref = useRef<HTMLElement>(null);
   const reduced = useReducedMotion();
   const [changed, setChanged] = useState(false);
+  function select(index: number) {
+    const next = (index + slides.length) % slides.length;
+    if (next === i) return;
+    setChanged(true);
+    I(next);
+  }
   useEffect(() => {
     const hero = ref.current;
     if (!hero || reduced) return;
@@ -286,13 +92,40 @@ export function Hero({ cms: c }: { cms: Record<string, string> }) {
         const media = gsap.matchMedia();
         media.add("(prefers-reduced-motion: no-preference)", () => {
           const small = window.matchMedia("(max-width:740px)");
-          gsap.from(hero.querySelectorAll(".eyebrow,h1,.actions"), {
-            y: 16,
-            duration: 0.85,
-            stagger: 0.07,
-            ease: "power3.out",
-            clearProps: "transform",
-          });
+          const background = hero.querySelector(".hero-art")!;
+          const copy = hero.querySelector(".copy")!;
+          gsap
+            .timeline({
+              defaults: {
+                ease: "power3.out",
+                clearProps: "transform,opacity,clipPath",
+              },
+            })
+            .from(
+              hero.querySelector(".hero-frame"),
+              { scale: 1.085, duration: 1.85, ease: "power2.out" },
+              0,
+            )
+            .from(
+              hero.querySelector(".eyebrow"),
+              { opacity: 0, y: 12, duration: 0.65 },
+              0,
+            )
+            .from(
+              hero.querySelectorAll("h1 > span > span"),
+              {
+                clipPath: "inset(0 0 100% 0)",
+                yPercent: 34,
+                stagger: 0.13,
+                duration: 0.92,
+              },
+              0.06,
+            )
+            .from(
+              hero.querySelectorAll(".copy p,.actions a,.hero-controls"),
+              { y: 18, opacity: 0, duration: 0.72, stagger: 0.08 },
+              0.35,
+            );
           const timeline = gsap.timeline({
             defaults: { ease: "none" },
             scrollTrigger: {
@@ -304,17 +137,13 @@ export function Hero({ cms: c }: { cms: Record<string, string> }) {
             },
           });
           timeline
-            .to(
-              hero.querySelector(".copy"),
-              { y: () => (small.matches ? 24 : 76) },
-              0,
-            )
+            .to(copy, { y: () => (small.matches ? 24 : 76) }, 0)
             .to(
               hero.querySelector(".copy"),
               { "--drift": () => (small.matches ? "12px" : "46px") },
               0,
             )
-            .to(hero.querySelector(".cover"), { scale: 1.07 }, 0);
+            .to(background, { scale: 1.1, yPercent: 4 }, 0);
           hero
             .closest("main")
             ?.querySelectorAll(".reveal, .cats")
@@ -354,40 +183,72 @@ export function Hero({ cms: c }: { cms: Record<string, string> }) {
           ? ["Bikaneri", "Namkeen"]
           : [title];
   return (
-    <section ref={ref} className={"hero " + (i ? "alt" : "")}>
-      <picture style={{ display: "contents" }}>
-        {img === "/hero.webp" && (
-          <source
-            media="(max-width:740px)"
-            sizes="100vw"
-            srcSet={
-              getImageProps({
-                src: "/hero-mobile.webp",
-                width: 800,
-                height: 600,
-                alt: "",
-                sizes: "100vw",
-              }).props.srcSet
-            }
-          />
-        )}
-        <Image
-          sizes={i ? "(max-width:740px) 100vw, 57vw" : "100vw"}
-          width={2022}
-          height={778}
-          loading="eager"
-          fetchPriority="high"
-          className="cover"
-          src={img}
-          alt={
-            [
-              "Assorted Indian sweets on a brass platter",
-              "Mithai gift box",
-              "Crisp namkeen",
-            ][i]
-          }
-        />
-      </picture>
+    <motion.section
+      ref={ref}
+      className="hero"
+      aria-label="Featured collections"
+      aria-roledescription="carousel"
+      onPanEnd={(_, { offset }) => {
+        if (
+          Math.abs(offset.x) > 65 &&
+          Math.abs(offset.x) > Math.abs(offset.y) * 1.5
+        )
+          select(i + (offset.x < 0 ? 1 : -1));
+      }}
+    >
+      <div className="hero-art">
+        <div className="hero-frame">
+          <AnimatePresence initial={false}>
+            <motion.picture
+              key={i}
+              className={i === 1 ? "alt" : ""}
+              initial={reduced ? false : { opacity: 0, scale: 1.07 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{
+                opacity: 0,
+                transition: { duration: reduced ? 0 : 0.65 },
+              }}
+              transition={{
+                duration: reduced ? 0 : 1.1,
+                ease: [0.22, 1, 0.36, 1],
+                opacity: { duration: reduced ? 0 : 0.46 },
+              }}
+            >
+              {img === "/hero.webp" && (
+                <source
+                  media="(max-width:740px)"
+                  sizes="100vw"
+                  srcSet={
+                    getImageProps({
+                      src: "/hero.webp",
+                      width: 800,
+                      height: 600,
+                      alt: "",
+                      sizes: "100vw",
+                    }).props.srcSet
+                  }
+                />
+              )}
+              <Image
+                sizes={i === 1 ? "(max-width:740px) 100vw, 57vw" : "100vw"}
+                width={i === 2 ? 1672 : 2022}
+                height={i === 2 ? 941 : 778}
+                loading="eager"
+                fetchPriority="high"
+                className="cover"
+                src={img}
+                alt={
+                  [
+                    "Assorted Indian sweets on a brass platter",
+                    "Mithai gift box",
+                    "Bikaneri bhujia, savoury mixture and spiced peanuts with chai",
+                  ][i]
+                }
+              />
+            </motion.picture>
+          </AnimatePresence>
+        </div>
+      </div>
       <div className="copy" aria-live="polite">
         <motion.div
           key={i}
@@ -395,15 +256,21 @@ export function Hero({ cms: c }: { cms: Record<string, string> }) {
           animate="show"
           variants={{ show: { transition: { staggerChildren: 0.07 } } }}
         >
-          <div className="eyebrow">
+          <motion.div
+            className="eyebrow"
+            variants={{
+              enter: { opacity: 0, y: 8 },
+              show: { opacity: 1, y: 0 },
+            }}
+          >
             <i /> From the heart of Bikaner <i />
-          </div>
+          </motion.div>
           <h1>
             {lines.map((line, n) => (
               <span className={n ? "headline-accent" : "headline-line"} key={n}>
                 <motion.span
                   variants={{
-                    enter: { y: "36%", opacity: 0.65 },
+                    enter: { y: "55%", opacity: 0 },
                     show: { y: "0%", opacity: 1 },
                   }}
                   transition={{ duration: 0.75, ease: [0.2, 0.8, 0.22, 1] }}
@@ -423,7 +290,14 @@ export function Hero({ cms: c }: { cms: Record<string, string> }) {
           >
             {desc}
           </motion.p>
-          <div className="actions">
+          <motion.div
+            className="actions"
+            variants={{
+              enter: { y: 15, opacity: 0 },
+              show: { y: 0, opacity: 1 },
+            }}
+            transition={{ duration: 0.5 }}
+          >
             <Link className="btn" href={"/" + url}>
               Shop Now <ArrowRight size={18} />
             </Link>
@@ -434,23 +308,49 @@ export function Hero({ cms: c }: { cms: Record<string, string> }) {
               <Gift size={19} />
               {i === 1 ? "Build Your Box" : "Explore Gift Hampers"}
             </Link>
-          </div>
+          </motion.div>
         </motion.div>
       </div>
-      <div className="dots">
-        {slides.map(([t], j) => (
+      <div className="hero-controls">
+        <div className="hero-index">
+          <span>0{i + 1}</span>
+          <div className="dots">
+            {slides.map(([t], j) => (
+              <button
+                key={j}
+                aria-label={t}
+                aria-pressed={i === j}
+                onClick={() => select(j)}
+              >
+                <span />
+              </button>
+            ))}
+            <motion.i
+              animate={{ scaleX: (i + 1) / slides.length }}
+              transition={{
+                duration: reduced ? 0 : 0.6,
+                ease: [0.22, 1, 0.36, 1],
+              }}
+            />
+          </div>
+          <span>0{slides.length}</span>
+        </div>
+        <a href="#categories" aria-label="Scroll to categories">
+          <ArrowDown size={21} />
+        </a>
+        <div className="hero-arrows">
           <button
-            key={t}
-            aria-label={t}
-            aria-pressed={i === j}
-            onClick={() => {
-              setChanged(true);
-              I(j);
-            }}
-          />
-        ))}
+            aria-label="Previous collection"
+            onClick={() => select(i - 1)}
+          >
+            <ArrowLeft size={20} />
+          </button>
+          <button aria-label="Next collection" onClick={() => select(i + 1)}>
+            <ArrowRight size={20} />
+          </button>
+        </div>
       </div>
-    </section>
+    </motion.section>
   );
 }
 export function Categories() {
@@ -465,7 +365,7 @@ export function Categories() {
     });
   }
   return (
-    <section className="cats">
+    <section className="cats" id="categories">
       <h2>Shop by Category</h2>
       <div className="rail" ref={ref}>
         {categories.map((c, i) => (

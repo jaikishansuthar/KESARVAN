@@ -1,53 +1,24 @@
-import { Analytics } from "./analytics";
+import { links, policies, titleFor } from "@/components/layout/navigation";
 import {
   photo,
   brand,
   categories,
   slug,
   festivals,
-  nav,
   Product,
   matches,
   money,
   Item,
 } from "@/lib/data";
-import { catalog, cms, demo, rows } from "@/lib/db";
-import { viewer } from "@/lib/auth";
+import { demo, rows } from "@/lib/db";
+import { getStorefront } from "@/lib/storefront";
 import { sql } from "drizzle-orm";
 import { notFound, redirect } from "next/navigation";
-import {
-  Header,
-  Hero,
-  Categories,
-  Logo,
-  Grid,
-  Cart,
-  Card,
-  Gallery,
-} from "./store";
+import { Hero, Categories, Grid, Cart, Card, Gallery } from "./store";
 import { Form, Checkout, Addresses, Reorder } from "./forms";
 import { Gift, Package, ShoppingBag } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
-export const titleFor = (s: string) =>
-  s
-    .split("/")
-    .pop()!
-    .replaceAll("-", " ")
-    .replace(/\b\w/g, (l) => l.toUpperCase());
-const policies = [
-  "privacy-policy",
-  "terms-and-conditions",
-  "shipping-policy",
-  "refund-policy",
-  "cancellation-policy",
-];
-const links = (paths: string[]) =>
-  paths.map((path) => (
-    <Link key={path} href={"/" + path}>
-      {titleFor(path)}
-    </Link>
-  ));
+import Link from "@/components/layout/StoreLink";
 function schema(data: object) {
   return (
     <script
@@ -62,7 +33,7 @@ function schema(data: object) {
   );
 }
 export async function renderStore(path: string, q: Record<string, string>) {
-  const [products, c, u] = await Promise.all([catalog(), cms(), viewer()]);
+  const { products, content: c, user: u } = await getStorefront();
   const [route, sub, id] = path.split("/");
   const faq = Object.keys(c).filter((k) => k.endsWith("?"));
   const questions = (
@@ -111,7 +82,7 @@ export async function renderStore(path: string, q: Record<string, string>) {
         height={301}
         loading="lazy"
         alt="Celebration gift box"
-        src="/3.webp"
+        src="/hero2.webp"
       />
     </section>
   );
@@ -582,53 +553,13 @@ export async function renderStore(path: string, q: Record<string, string>) {
   }
   return (
     <>
-      <Header signed={!!u} products={products} announcement={c.announcement} />
-      <main id="main">
-        {demo && path && (
-          <div className="demo">
-            Demo store · Illustrative photography and unverified product data ·
-            No dispatch
-          </div>
-        )}
-        {await body()}
-      </main>
-      <footer>
-        <div>
-          <Logo />
-          <p>
-            {demo
-              ? "Development preview · Sample products and generated photography."
-              : c.contact}
-          </p>
+      {demo && path && (
+        <div className="demo">
+          Demo store · Illustrative photography and unverified product data · No
+          dispatch
         </div>
-        <div>
-          <strong>Shop</strong>
-          {links(Object.values(nav).slice(0, 6))}
-        </div>
-        <div>
-          <strong>Help</strong>
-          {links(["contact", "track-order", "faq", "store-locator", "about"])}
-        </div>
-        <div>
-          <strong>Policies</strong>
-          {(process.env.GA_ID || process.env.CLARITY_ID) && (
-            <Analytics
-              ga={process.env.GA_ID}
-              clarity={process.env.CLARITY_ID}
-            />
-          )}
-          {links(policies)}
-        </div>
-        <div>
-          <strong>Sweet updates</strong>
-          <Form action="newsletter" fields={["email"]} label="Subscribe">
-            <label>
-              <input type="checkbox" name="consent" required /> I agree to
-              receive offers
-            </label>
-          </Form>
-        </div>
-      </footer>
+      )}
+      {await body()}
     </>
   );
 }

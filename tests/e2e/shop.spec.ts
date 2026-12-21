@@ -7,6 +7,8 @@ test("browse, add, check out and track", async ({ page: p }) => {
   });
   await p.setViewportSize({ width: 1440, height: 960 });
   await p.goto("/");
+  await p.waitForLoadState("networkidle");
+  await expect(p.locator(".hero-controls")).toHaveCSS("opacity", "1");
   await p.screenshot({ path: "check.jpg" });
   await expect(p.locator("h1")).toContainText("Tradition");
   for (const width of [320, 390, 768, 1024, 1280, 1920]) {
@@ -75,6 +77,14 @@ test("KESARVAN hero, optimized images and reduced motion", async ({
     )
     .toContain("/_next/image");
   await page.locator(".dots button").nth(1).click();
+  await expect(page.locator(".hero h1")).toContainText("Remember");
+  await page
+    .getByRole("button", { name: "Next collection", exact: true })
+    .click();
+  await expect(page.locator(".hero h1")).toContainText("Namkeen");
+  await page
+    .getByRole("button", { name: "Previous collection", exact: true })
+    .click();
   await expect(page.locator(".hero h1")).toContainText("Remember");
   await page.mouse.wheel(0, 220);
   await page.waitForLoadState("networkidle");

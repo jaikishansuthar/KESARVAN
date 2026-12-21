@@ -21,7 +21,8 @@ export const metadata = {
   title: { default: brand, template: "%s | " + brand },
   icons: { icon: "/icon.png", apple: "/icon.png" },
 };
-export default function Layout({ children }: { children: React.ReactNode }) {
+// Shop header and footer are composed in app/(storefront)/layout.tsx.
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={display.variable + " " + body.variable}>
       <body>{children}</body>

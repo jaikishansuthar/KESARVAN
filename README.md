@@ -2,6 +2,20 @@
 
 Next.js App Router storefront and staff dashboard with Better Auth, Drizzle and PostgreSQL. The local preview uses embedded PostgreSQL via PGlite. This is a development implementation. Keep demo data and credentials separate from live orders.
 
+## Where to edit the storefront
+
+| Area | File |
+| --- | --- |
+| Site-wide HTML, fonts and metadata | `app/layout.tsx` |
+| Shared header, main content and footer placement | `app/(storefront)/layout.tsx` |
+| Announcement, desktop and mobile menus, search and shopping bag drawer | `components/layout/Header.tsx` |
+| Footer columns, newsletter and analytics consent | `components/layout/Footer.tsx` |
+| Shared brand mark | `components/layout/Logo.tsx` |
+| Menu entries and policies | `lib/data.ts` (`nav`) and `components/layout/navigation.tsx` |
+| Responsive styling | `app/globals.css` |
+
+The storefront route group shares a layout without adding a URL prefix. The dashboard in `app/admin/page.tsx` uses only the root layout.
+
 ## Run locally
 
 Tested with Node 26.14 and pnpm 10.34.9. From a fresh checkout in PowerShell, run the following commands. Preserve any existing .env.local.

@@ -49,6 +49,10 @@ test-results/
 preview.jpg
 check*.jpg
 .demo-preview/
+.vercel
+.env*
+
+!.env.example
 *.dump
 *.p12
 *.key

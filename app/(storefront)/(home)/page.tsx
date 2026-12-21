@@ -1,4 +1,4 @@
-import { renderStore } from "../site";
+import { renderStore } from "@/app/site";
 export const dynamic = "force-dynamic";
 export default function Page() {
   return renderStore("", {});
