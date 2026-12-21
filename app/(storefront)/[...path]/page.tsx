@@ -17,7 +17,11 @@ export async function generateMetadata({ params, searchParams }: Props) {
       : null;
   return {
     title: p?.name || titleFor(path),
-    description: p?.description,
+    description:
+      p?.description ??
+      (path.startsWith("category/")
+        ? `Shop ${titleFor(path)}. Compare pack sizes, prices and availability before adding to your bag.`
+        : undefined),
     alternates: { canonical: "/" + path },
     openGraph: { images: [p ? photo(p) : "/hero.webp"] },
     robots: {

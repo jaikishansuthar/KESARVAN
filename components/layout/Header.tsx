@@ -137,7 +137,7 @@ export function Header({
     window.addEventListener("scroll", sync, { passive: true });
     return () => window.removeEventListener("scroll", sync);
   }, []);
-  useBagSync(signed);
+  const bagMessage = useBagSync(signed, products);
   const links = Object.entries(nav)
     .filter(([, path]) => path !== "shop")
     .map(([name, path]) => (
@@ -150,6 +150,7 @@ export function Header({
       <a href="#main" className="skip">
         Skip to content
       </a>
+      {bagMessage && <p role="status">{bagMessage}</p>}
       <div className="notice">
         <span>✦</span>
         <Truck size={17} />

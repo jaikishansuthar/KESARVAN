@@ -1,15 +1,10 @@
+import { razorpay } from "./razorpay";
 export async function gateway(path: string, body?: unknown) {
-  if (
-    !process.env.RAZOR_KEY ||
-    !process.env.RAZOR_SECRET ||
-    (process.env.DEMO_MODE === "true" &&
-      !process.env.RAZOR_KEY.startsWith("rzp_test_"))
-  )
-    throw Error("Payment unavailable");
-  const auth = Buffer.from(
-    process.env.RAZOR_KEY + ":" + process.env.RAZOR_SECRET,
-  ).toString("base64");
+  const { enabled, key, secret } = razorpay();
+  if (!enabled) throw Error("Payment unavailable");
+  const auth = Buffer.from(key + ":" + secret).toString("base64");
   const r = await fetch("https://api.razorpay.com/v1/" + path, {
+    signal: AbortSignal.timeout(8000),
     method: body ? "POST" : "GET",
     headers: {
       Authorization: "Basic " + auth,
@@ -27,6 +22,7 @@ export async function ship(path: string, body?: unknown) {
       Authorization: "Bearer " + process.env.SHIPROCKET_TOKEN,
       "Content-Type": "application/json",
     },
+    signal: AbortSignal.timeout(8000),
     method: body ? "POST" : "GET",
     body: JSON.stringify(body),
   });

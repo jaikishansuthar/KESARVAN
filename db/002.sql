@@ -5,3 +5,9 @@ create table if not exists operations(order_id uuid references orders,action tex
 alter table order_items alter column qty set not null;
 alter table variants alter column stock set not null, alter column price set not null, alter column grams set not null;
 create table if not exists checkout_requests(id uuid primary key,fingerprint text not null,response jsonb);
+
+alter table orders add column if not exists checked_at timestamptz;
+alter table checkout_requests add column if not exists recovery uuid;
+create table if not exists request_limits (bucket text primary key, hits int not null, expires timestamptz not null);
+create index if not exists request_expiry on request_limits(expires);
+create table if not exists invoice_series(series text primary key, serial int not null check(serial between 1 and 999999999));

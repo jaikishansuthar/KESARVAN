@@ -1,3 +1,5 @@
+import { razorpay } from "@/lib/razorpay";
+import { invoiceText, type InvoiceDetails } from "@/lib/invoice";
 import { links, policies, titleFor } from "@/components/layout/navigation";
 import {
   photo,
@@ -15,10 +17,36 @@ import { getStorefront } from "@/lib/storefront";
 import { sql } from "drizzle-orm";
 import { notFound, redirect } from "next/navigation";
 import { Hero, Categories, Grid, Cart, Card, Gallery } from "./store";
-import { Form, Checkout, Addresses, Reorder } from "./forms";
-import { Gift, Package, ShoppingBag } from "lucide-react";
+import { Form, Checkout, Addresses, Reorder, ContactForm } from "./forms";
+import { Palace } from "@/components/layout/Logo";
+import "./contact.css";
+import {
+  Gift,
+  Package,
+  ShoppingBag,
+  Heart,
+  MapPin,
+  UserRound,
+  LayoutGrid,
+  ChevronRight,
+  Settings,
+  CircleHelp,
+  MessageCircle,
+} from "lucide-react";
+import "./account.css";
 import Image from "next/image";
 import Link from "@/components/layout/StoreLink";
+const accountLinks = [
+  ["/account/orders", "Orders", Package, "View purchases and reorder items"],
+  [
+    "/account/addresses",
+    "Addresses",
+    MapPin,
+    "Manage saved delivery addresses",
+  ],
+  ["/account/profile", "Profile", UserRound, "Update your name or password"],
+  ["/wishlist", "Wishlist", Heart, "Browse your saved favourites"],
+] as const;
 function schema(data: object) {
   return (
     <script
@@ -299,8 +327,27 @@ export async function renderStore(path: string, q: Record<string, string>) {
           );
         if (q.sort === "rating") list.sort((a, b) => b.rating - a.rating);
         if (q.sort === "new") list.reverse();
+        const requested = Number(q.page);
+        const start = Number.isSafeInteger(requested)
+          ? 12 *
+            Math.max(0, Math.min(requested, Math.ceil(list.length / 12)) - 1)
+          : 0;
         return (
           <>
+            {route === "category" &&
+              schema({
+                "@type": "ItemList",
+                name: title,
+                itemListElement: list.slice(start, start + 12).map((p, i) => ({
+                  "@type": "ListItem",
+                  position: start + i + 1,
+                  name: p.name,
+                  url: new URL(
+                    "/product/" + p.slug,
+                    process.env.BETTER_AUTH_URL || "http://localhost:3000",
+                  ).href,
+                })),
+              })}
             {path === "gift-hampers" && gift}
             {path === "festive-specials" && fest}
             {path === "build-your-box" && (
@@ -360,7 +407,7 @@ export async function renderStore(path: string, q: Record<string, string>) {
                 <button className="btn">Apply</button>
               </form>
             )}
-            <Grid products={list} mode={path} />
+            <Grid products={list} mode={path} query={q} />
           </>
         );
       }
@@ -371,14 +418,7 @@ export async function renderStore(path: string, q: Record<string, string>) {
             products={products}
             addresses={await addresses()}
             email={u?.email || ""}
-            online={
-              !!(
-                process.env.RAZOR_KEY &&
-                process.env.RAZOR_SECRET &&
-                process.env.RAZOR_WEBHOOK_SECRET &&
-                (!demo || process.env.RAZOR_KEY.startsWith("rzp_test_"))
-              )
-            }
+            online={razorpay().enabled}
           />
         );
       if (path === "order/success")
@@ -391,7 +431,9 @@ export async function renderStore(path: string, q: Record<string, string>) {
       if (path === "order/failed")
         return (
           <p>
-            Payment could not be confirmed. {links(["track-order", "contact"])}
+            Payment could not be confirmed.{" "}
+            <Link href="/checkout">Check or resume payment</Link>{" "}
+            {links(["track-order", "contact"])}
           </p>
         );
       if (path === "track-order")
@@ -399,10 +441,11 @@ export async function renderStore(path: string, q: Record<string, string>) {
           <Form action="track" fields={["id", "email"]} label="Track order" />
         );
       if (["login", "register", "forgot-password"].includes(path)) {
+        if (q.token && path === "forgot-password") title = "Reset password";
         const action =
           path === "forgot-password" ? (q.token ? "reset" : "forgot") : path;
         return (
-          <>
+          <div className="account-access">
             <Form
               action={action}
               data={q.token ? { token: q.token } : {}}
@@ -417,79 +460,104 @@ export async function renderStore(path: string, q: Record<string, string>) {
               }
               label={action === "reset" ? "Change password" : title}
             />
-            <p>Passwords require at least 10 characters.</p>
-            {links(
-              ["login", "register", "forgot-password"].filter(
-                (a) => a !== path,
-              ),
+            {["register", "reset"].includes(action) && (
+              <p>Use at least 10 characters for your password.</p>
             )}
-          </>
+            <div>
+              {action !== "login" && <Link href="/login">Back to login</Link>}
+              {action !== "register" && (
+                <Link href="/register">Create an account</Link>
+              )}
+              {action === "login" && (
+                <Link href="/forgot-password">Forgot password?</Link>
+              )}
+            </div>
+          </div>
         );
       }
       if (route === "account") {
         if (!u) redirect("/login");
-        const menu = (
-          <div className="chips">
-            {links([
-              "account/orders",
-              "account/addresses",
-              "account/profile",
-              "wishlist",
-            ])}
-            {u.role && links(["admin"])}
-          </div>
-        );
         if (!sub)
           return (
-            <>
-              <p>
-                {u.name} · {u.email}
-              </p>
-              {menu}
-              <Form action="logout" label="Sign out" />
-            </>
+            <div className="account-shortcuts">
+              {accountLinks.map(([href, label, Icon, hint]) => (
+                <Link key={href} href={href}>
+                  <Icon aria-hidden />
+                  <h3>{label}</h3>
+                  <span>{hint}</span>
+                  <ChevronRight aria-hidden />
+                </Link>
+              ))}
+            </div>
           );
         if (path === "account/addresses")
           return (
-            <>
-              {menu}
+            <section>
+              <h3>Saved addresses</h3>
               <Addresses saved={await addresses()} />
-            </>
+            </section>
           );
         if (path === "account/profile")
           return (
             <>
-              {menu}
-              <Form
-                action="profile"
-                fields={["name"]}
-                defaults={{ name: u.name }}
-              />
-              <Form
-                action="password"
-                fields={["currentPassword", "newPassword"]}
-                label="Change password"
-              />
+              <section>
+                <h3>Personal details</h3>
+                <Form
+                  action="profile"
+                  fields={["name"]}
+                  label="Save changes"
+                  defaults={{ name: u.name }}
+                >
+                  <label>
+                    Email
+                    <input readOnly type="email" value={u.email} />
+                  </label>
+                </Form>
+              </section>
+              <section>
+                <h3>Change password</h3>
+                <p>Use at least 10 characters for your new password.</p>
+                <Form
+                  action="password"
+                  fields={["currentPassword", "newPassword"]}
+                  label="Change password"
+                />
+              </section>
             </>
           );
         if (sub === "orders") {
+          if (id) title = "Order details";
           const orders = await rows<{
             id: string;
             total: number;
             status: string;
+            details: InvoiceDetails;
+            created: Date;
             lines: (Item & { name: string })[];
           }>(
-            sql`select id,total,status,(select jsonb_agg(jsonb_build_object('sku',sku,'qty',qty,'name',snapshot->>'name')) from order_items i where i.id=o.id) lines from orders o where uid=${u.id} and (${id || ""}='' or id::text=${id || ""}) order by created desc`,
+            sql`select id,total,status,details,created,(select jsonb_agg(jsonb_build_object('sku',sku,'qty',qty,'name',snapshot->>'name')) from order_items i where i.id=o.id) lines from orders o where uid=${u.id} and (${id || ""}='' or id::text=${id || ""}) order by created desc`,
           );
           if (id && !orders.length) notFound();
           return (
             <>
-              {menu}
-              {!orders.length && "No orders yet."}
+              {!orders.length && (
+                <section>
+                  <h3>No orders yet</h3>
+                  <p>Your orders will appear here after checkout.</p>
+                  <Link className="btn" href="/shop">
+                    Explore shop
+                  </Link>
+                </section>
+              )}
               {orders.map((o) => (
                 <section key={o.id}>
-                  <Link href={"/account/orders/" + o.id}>
-                    {o.id} · {money(o.total)} · {o.status}
+                  <Link
+                    className="account-order"
+                    href={"/account/orders/" + o.id}
+                  >
+                    <strong>{money(o.total)}</strong>
+                    <span>{o.status}</span>
+                    <small>Order {o.id}</small>
                   </Link>
                   {id && (
                     <>
@@ -498,10 +566,23 @@ export async function renderStore(path: string, q: Record<string, string>) {
                           {l.qty} × {l.name} ({l.sku})
                         </p>
                       ))}
+                      {o.details.invoice &&
+                        [
+                          "Confirmed",
+                          "Paid",
+                          "Packed",
+                          "Dispatched",
+                          "Delivered",
+                          "Refunded",
+                        ].includes(o.status) && (
+                          <pre style={{ whiteSpace: "pre-wrap" }}>
+                            {invoiceText(o.details, o.created)}
+                          </pre>
+                        )}
                       <Reorder items={o.lines} />
                       <Form
                         action="enquiry"
-                        data={{ email: u.email, topic: o.id }}
+                        data={{ email: u.email, topic: "order", orderId: o.id }}
                         fields={["message"]}
                         label="Request cancellation or refund"
                       />
@@ -529,25 +610,106 @@ export async function renderStore(path: string, q: Record<string, string>) {
         ) : (
           <p>No verified locations listed.</p>
         );
-      if (["contact", "corporate-gifting", "bulk-orders"].includes(path))
+      if (
+        path === "contact" ||
+        path === "corporate-gifting" ||
+        path === "bulk-orders"
+      ) {
+        if (path === "contact") title = "Contact us";
+        const whatsapp = c.whatsapp?.replace(/\D/g, "");
         return (
-          <>
-            {c.contact}
-            <Form
-              action="enquiry"
-              data={{ topic: path }}
-              fields={["email", "message"]}
-              label="Send enquiry"
+          <div className="contact-layout">
+            <section className="contact-help">
+              <Palace />
+              <h3>How can we help?</h3>
+              <p>
+                {path === "contact"
+                  ? "Ask us about an order, a favourite sweet or a gift you’re planning."
+                  : "Tell us what you’re planning, how much you need and when you need it."}
+              </p>
+              {c.contact && <p>{c.contact}</p>}
+              {whatsapp && (
+                <a href={"https://wa.me/" + whatsapp}>
+                  <MessageCircle />
+                  Chat on WhatsApp
+                  <ChevronRight />
+                </a>
+              )}
+              {c.location && (
+                <Link href="/store-locator">
+                  <MapPin />
+                  Find our shop
+                  <ChevronRight />
+                </Link>
+              )}
+              <Link href="/track-order">
+                <Package />
+                Track an order
+                <ChevronRight />
+              </Link>
+              <Link href="/faq">
+                <CircleHelp />
+                Frequently asked questions
+                <ChevronRight />
+              </Link>
+            </section>
+            <ContactForm
+              key={path}
+              initialTopic={path}
+              email={u?.email || ""}
             />
-          </>
+          </div>
         );
+      }
       notFound();
     }
     const inside = await inner();
     return (
       <div className="wrap page">
         <h1>{title}</h1>
-        {inside}
+        {route === "account" && u ? (
+          <div className="account-layout">
+            <div className="account-menu">
+              <div className="account-identity">
+                <span aria-hidden>
+                  {u.name.trim().slice(0, 1).toUpperCase()}
+                </span>
+                <div>
+                  <strong>{u.name}</strong>
+                  <small>{u.email}</small>
+                </div>
+              </div>
+              <nav aria-label="My account">
+                <Link href="/account" aria-current={!sub ? "page" : undefined}>
+                  <LayoutGrid />
+                  Overview
+                </Link>
+                {accountLinks.map(([href, label, Icon]) => (
+                  <Link
+                    key={href}
+                    href={href}
+                    aria-current={
+                      href === "/account/" + sub ? "page" : undefined
+                    }
+                  >
+                    <Icon />
+                    {label}
+                  </Link>
+                ))}
+                {u.role && (
+                  <Link href="/admin">
+                    <Settings />
+                    Admin
+                  </Link>
+                )}
+              </nav>
+              <Form action="logout" label="Sign out" />
+            </div>
+            <div className="account-content">{inside}</div>
+          </div>
+        ) : (
+          inside
+        )}
       </div>
     );
   }

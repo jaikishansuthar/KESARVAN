@@ -91,43 +91,11 @@ export function Hero({ cms: c }: { cms: Record<string, string> }) {
         gsap.registerPlugin(ScrollTrigger);
         const media = gsap.matchMedia();
         media.add("(prefers-reduced-motion: no-preference)", () => {
-          const small = window.matchMedia("(max-width:740px)");
           const background = hero.querySelector(".hero-art")!;
-          const copy = hero.querySelector(".copy")!;
-          gsap
-            .timeline({
-              defaults: {
-                ease: "power3.out",
-                clearProps: "transform,opacity,clipPath",
-              },
-            })
-            .from(
-              hero.querySelector(".hero-frame"),
-              { scale: 1.085, duration: 1.85, ease: "power2.out" },
-              0,
-            )
-            .from(
-              hero.querySelector(".eyebrow"),
-              { opacity: 0, y: 12, duration: 0.65 },
-              0,
-            )
-            .from(
-              hero.querySelectorAll("h1 > span > span"),
-              {
-                clipPath: "inset(0 0 100% 0)",
-                yPercent: 34,
-                stagger: 0.13,
-                duration: 0.92,
-              },
-              0.06,
-            )
-            .from(
-              hero.querySelectorAll(".copy p,.actions a,.hero-controls"),
-              { y: 18, opacity: 0, duration: 0.72, stagger: 0.08 },
-              0.35,
-            );
-          const timeline = gsap.timeline({
-            defaults: { ease: "none" },
+          gsap.to(background, {
+            ease: "none",
+            scale: 1.1,
+            yPercent: 4,
             scrollTrigger: {
               trigger: hero,
               start: "top top",
@@ -136,14 +104,6 @@ export function Hero({ cms: c }: { cms: Record<string, string> }) {
               invalidateOnRefresh: true,
             },
           });
-          timeline
-            .to(copy, { y: () => (small.matches ? 24 : 76) }, 0)
-            .to(
-              hero.querySelector(".copy"),
-              { "--drift": () => (small.matches ? "12px" : "46px") },
-              0,
-            )
-            .to(background, { scale: 1.1, yPercent: 4 }, 0);
           hero
             .closest("main")
             ?.querySelectorAll(".reveal, .cats")
@@ -590,7 +550,7 @@ export function Cart({
           ? "Free shipping unlocked"
           : money(100000 - total) + " away from free shipping"}
       </p>
-      <strong>Subtotal {money(total)}</strong>
+      {!checkout && <strong>Subtotal {money(total)}</strong>}
       {!checkout && (
         <Link className="btn" href="/checkout">
           Checkout <ArrowRight />
@@ -609,15 +569,34 @@ export function Cart({
 export function Grid({
   products,
   mode = "",
+  query,
 }: {
   products: Product[];
   mode?: string;
+  query?: Record<string, string>;
 }) {
   const { wish, items } = useBag();
   const list =
     mode === "wishlist"
       ? products.filter((p) => wish.includes(p.slug))
       : products;
+  const size = 12;
+  const pages = Math.max(1, Math.ceil(list.length / size));
+  const requested = Number(query?.page);
+  const page = Number.isSafeInteger(requested)
+    ? Math.min(pages, Math.max(1, requested))
+    : 1;
+  const start = (page - 1) * size;
+  const visible = query ? list.slice(start, start + size) : list;
+  const first = Math.max(1, Math.min(page - 2, pages - 4));
+  function href(n: number) {
+    const params = new URLSearchParams();
+    for (const key of ["q", "cat", "weight", "max", "sort", "available"]) {
+      if (query?.[key]) params.set(key, query[key]);
+    }
+    if (n > 1) params.set("page", String(n));
+    return "/" + mode + (params.size ? "?" + params : "") + "#products";
+  }
   return (
     <>
       {mode === "build-your-box" && (
@@ -625,11 +604,51 @@ export function Grid({
           View box ({items.reduce((a, b) => a + b.qty, 0)})
         </Link>
       )}
+      {query && (
+        <div id="products" role="status" className="product-count">
+          {list.length > 0 &&
+            `Showing ${start + 1}–${start + visible.length} of ${list.length} ${list.length === 1 ? "product" : "products"}`}
+        </div>
+      )}
       <div className="grid">
-        {list.map((p) => (
+        {visible.map((p) => (
           <Card key={p.slug} p={p} box={mode === "build-your-box"} />
         ))}
       </div>
+      {query && pages > 1 && (
+        <nav className="pagination" aria-label="Product pages">
+          {page > 1 ? (
+            <Link href={href(page - 1)} rel="prev" aria-label="Previous page">
+              <ChevronLeft />
+            </Link>
+          ) : (
+            <span aria-hidden>
+              <ChevronLeft />
+            </span>
+          )}
+          {Array.from({ length: Math.min(5, pages) }, (_, i) => first + i).map(
+            (n) => (
+              <Link
+                key={n}
+                href={href(n)}
+                aria-label={`Page ${n}`}
+                aria-current={n === page ? "page" : undefined}
+              >
+                {n}
+              </Link>
+            ),
+          )}
+          {page < pages ? (
+            <Link href={href(page + 1)} rel="next" aria-label="Next page">
+              <ChevronRight />
+            </Link>
+          ) : (
+            <span aria-hidden>
+              <ChevronRight />
+            </span>
+          )}
+        </nav>
+      )}
       {!list.length && (
         <p>
           No items here yet. <Link href="/shop">Browse all products →</Link>

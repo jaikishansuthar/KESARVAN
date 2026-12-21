@@ -147,8 +147,6 @@ header:has(~ main > .hero) {
   margin-bottom: calc(-1 * var(--header-height));
   transition:
     background-color 280ms ease,
-    height 280ms ease,
-    margin-bottom 280ms ease,
     box-shadow 280ms ease;
 }
 header:has(~ main > .hero)[data-scrolled="false"] {
@@ -529,6 +527,10 @@ header :is(nav > a, .shop-menu > a, aside a, button):hover,
 .detail {
   position: relative;
 }
+.card {
+  display: flex;
+  flex-direction: column;
+}
 .card > a {
   display: block;
 }
@@ -544,7 +546,16 @@ header :is(nav > a, .shop-menu > a, aside a, button):hover,
   filter: saturate(1.2);
 }
 .card h3 {
-  margin: 16px 0;
+  margin: 12px 0 0;
+  line-height: 1.25;
+}
+.card .row {
+  margin: auto 0 10px;
+  padding-top: 8px;
+}
+.card .row strong {
+  color: var(--wine);
+  font-variant-numeric: tabular-nums;
 }
 .fav {
   position: absolute;
@@ -967,7 +978,7 @@ footer .btn {
   }
   .card h3 {
     font-size: 18px;
-    min-height: 44px;
+    margin-top: 10px;
   }
   .fav {
     padding: 7px;
@@ -1024,11 +1035,7 @@ footer .btn {
 .hero h1 span span {
   display: block;
 }
-.copy {
-  --drift: 0px;
-}
 .headline-accent {
-  transform: translateX(var(--drift));
   color: var(--champagne);
   font-weight: 500;
   letter-spacing: -0.05em;
@@ -1296,4 +1303,41 @@ footer .btn {
   to {
     background-position: 170% center;
   }
+}
+
+.product-count {
+  scroll-margin-top: calc(var(--header-height) + 16px);
+  margin: 18px 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.pagination {
+  display: flex;
+  justify-content: center;
+  gap: clamp(3px, 1vw, 10px);
+  margin-top: 36px;
+}
+.pagination > * {
+  display: grid;
+  place-items: center;
+  width: min(11.5vw, 44px);
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--wine);
+  font-size: 15px;
+}
+.pagination svg {
+  width: 18px;
+}
+.pagination span {
+  opacity: 0.4;
+}
+.pagination a:hover {
+  background: var(--cream);
+  border-color: var(--gold);
+}
+.pagination a[aria-current] {
+  color: white;
+  background: var(--wine);
 }

@@ -33,8 +33,12 @@ export async function rows<T = Record<string, string>>(
 }
 export async function migrate(seed = false) {
   await db().transaction(async (tx) => {
-    for (const file of ["db/001.sql", "db/002.sql"])
-      for (const s of readFileSync(file, "utf8").split(";"))
+    const migrations = [
+      readFileSync("db/001.sql", "utf8"),
+      readFileSync("db/002.sql", "utf8"),
+    ];
+    for (const migration of migrations)
+      for (const s of migration.split(";"))
         if (s.trim()) await tx.execute(sql.raw(s));
     if (
       !(

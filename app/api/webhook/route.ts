@@ -1,3 +1,4 @@
+import { razorpay } from "@/lib/razorpay";
 import { valid } from "@/lib/commerce";
 import { ready } from "@/lib/db";
 import { capture, reconcile } from "@/lib/payment";
@@ -7,7 +8,7 @@ export async function POST(req: Request) {
     !valid(
       body,
       req.headers.get("x-razorpay-signature") || "",
-      process.env.RAZOR_WEBHOOK_SECRET || "",
+      razorpay().webhook || "",
     )
   )
     return new Response(null, { status: 403 });

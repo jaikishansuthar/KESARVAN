@@ -1,0 +1,255 @@
+.page:has(> .account-layout) {
+  max-width: 1160px;
+  padding-block: 36px 64px;
+}
+.account-layout {
+  display: grid;
+  grid-template-columns: minmax(250px, 28%) minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+.account-menu,
+.account-content section,
+.account-shortcuts a,
+.account-access {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fffdf9;
+  box-shadow: 0 6px 24px #46131b06;
+  padding: clamp(18px, 2vw, 30px);
+}
+.account-menu {
+  padding: 14px;
+}
+.account-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 6px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.account-identity span {
+  display: grid;
+  place-items: center;
+  flex: 0 0 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--wine);
+  color: #f9d497;
+  font: 600 24px var(--display);
+}
+.account-identity small {
+  display: block;
+  color: var(--muted);
+}
+.account-menu nav {
+  display: grid;
+  gap: 4px;
+  margin: 14px 0;
+}
+.account-menu nav a {
+  justify-content: flex-start;
+  gap: 12px;
+  border-radius: 8px;
+  padding: 11px 14px;
+  font-size: 15px;
+  color: var(--wine);
+}
+.account-menu nav svg {
+  width: 18px;
+  height: 18px;
+}
+.account-menu nav a:hover,
+.account-shortcuts a:hover {
+  background: var(--cream);
+  border-color: var(--gold);
+}
+.account-menu nav a[aria-current] {
+  color: white;
+  background: var(--wine);
+}
+.account-menu form {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  margin: 0;
+}
+.account-menu .btn {
+  color: var(--wine);
+  background: none;
+  border: 0;
+  min-height: 40px;
+  padding: 6px;
+}
+.account-content,
+.account-shortcuts {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.account-shortcuts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.account-shortcuts a {
+  display: grid;
+  justify-content: stretch;
+  gap: 8px;
+  position: relative;
+}
+.account-shortcuts svg {
+  color: #966325;
+  margin-bottom: 12px;
+}
+.account-shortcuts svg:last-child {
+  position: absolute;
+  right: 16px;
+  top: 22px;
+  width: 18px;
+}
+.account-shortcuts span,
+.account-content p {
+  color: var(--muted);
+  font-size: 14px;
+}
+.account-content h3 {
+  font-size: 25px;
+}
+.account-content p {
+  margin: 10px 0 16px;
+}
+.account-content form {
+  max-width: none;
+  margin: 18px 0 0;
+}
+.account-content form .btn {
+  justify-self: start;
+}
+.account-layout output:empty,
+.account-access output:empty {
+  display: none;
+}
+.account-layout label,
+.account-access label {
+  font-size: 14px;
+  font-weight: 650;
+}
+:is(.account-layout, .account-access)
+  :is(input:not([type="checkbox"]), textarea) {
+  margin-top: 6px;
+  font-size: 16px;
+  font-weight: 500;
+  text-transform: none;
+  background: white;
+}
+.account-layout input[readonly]:not([type="checkbox"]) {
+  background: var(--cream);
+  color: var(--muted);
+}
+:is(.account-layout, .account-access) :focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+.account-content .saved-address,
+.account-order {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  color: var(--ink);
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.saved-address button,
+.account-access a {
+  color: var(--wine);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.account-order {
+  width: 100%;
+  flex-wrap: wrap;
+  border: 0;
+  padding: 0;
+}
+.account-order small {
+  width: 100%;
+  color: var(--muted);
+}
+.account-order span {
+  border-radius: 20px;
+  background: var(--cream);
+  padding: 4px 12px;
+  font-size: 14px;
+  color: var(--wine);
+}
+.page:has(> .account-access) {
+  max-width: 480px;
+}
+.account-access form {
+  margin: 0;
+}
+.account-access > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 20px;
+}
+.account-access {
+  font-size: 14px;
+}
+@media (max-width: 850px) {
+  .account-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .account-menu nav {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin: 10px 0 0;
+  }
+  .account-menu nav a {
+    flex-direction: column;
+    gap: 4px;
+    font-size: 13px;
+    padding: 10px 2px;
+  }
+  .account-menu {
+    position: relative;
+  }
+  .account-menu form {
+    position: absolute;
+    right: 12px;
+    top: 22px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .account-menu .btn {
+    font-size: 13px;
+  }
+  .account-identity {
+    padding-right: 72px;
+  }
+  .account-shortcuts {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .account-shortcuts a {
+    grid-template-columns: 28px minmax(0, 1fr);
+    gap: 3px 10px;
+    padding-right: 34px;
+  }
+  .account-shortcuts svg:first-child {
+    grid-row: span 2;
+    margin: 0;
+  }
+  .account-content form .btn {
+    justify-self: stretch;
+  }
+  .page:has(> .account-layout) {
+    padding-top: 20px;
+  }
+  .page:has(> .account-layout) h1 {
+    margin-bottom: 16px;
+  }
+}

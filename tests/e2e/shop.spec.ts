@@ -98,5 +98,7 @@ test("KESARVAN hero, optimized images and reduced motion", async ({
   await page.goto("/");
   await page.waitForLoadState("networkidle");
   await page.mouse.wheel(0, 230);
-  await expect(page.locator(".hero .copy")).not.toHaveCSS("transform", "none");
+  await expect(page.locator(".hero-art")).not.toHaveCSS("transform", "none");
+  await expect(page.locator(".hero .copy")).toHaveCSS("transform", "none");
+  await expect(page.locator(".headline-accent")).toHaveCSS("transform", "none");
 });

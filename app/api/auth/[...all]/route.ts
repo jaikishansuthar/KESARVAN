@@ -1,4 +1,5 @@
 import { getAuth } from "@/lib/auth";
+import { throttle } from "@/lib/limits";
 export async function GET(req: Request) {
   if (
     req.method === "POST" &&
@@ -26,6 +27,26 @@ export async function GET(req: Request) {
         { message: "Invalid account fields" },
         { status: 400 },
       );
+  }
+  const action = new URL(req.url).pathname
+    .replace(/\/$/, "")
+    .split("/api/auth/")[1];
+  if (
+    req.method === "POST" &&
+    [
+      "sign-in/email",
+      "sign-up/email",
+      "request-password-reset",
+      "reset-password",
+    ].includes(action)
+  ) {
+    const limited = await throttle(
+      req,
+      action,
+      3,
+      action.includes("reset") ? 60 : 10,
+    );
+    if (limited) return limited;
   }
   return (await getAuth()).handler(req);
 }

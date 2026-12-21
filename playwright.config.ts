@@ -4,7 +4,11 @@ export default defineConfig({
   testDir: "./tests/e2e",
   timeout: 60000,
   workers: 1,
-  use: { baseURL, channel: "chrome" },
+  use: {
+    baseURL,
+    channel: "chrome",
+    extraHTTPHeaders: { "x-fixture-ip": "192.0.2.1" },
+  },
   webServer: process.env.SERVER_RUNNING
     ? undefined
     : {
@@ -19,4 +23,3 @@ export default defineConfig({
         },
       },
 });
-

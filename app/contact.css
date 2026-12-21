@@ -1,0 +1,128 @@
+.page:has(> .contact-layout) {
+  max-width: 1080px;
+  padding-block: 36px 64px;
+}
+.contact-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: 24px;
+}
+.contact-layout > * {
+  padding: clamp(22px, 3vw, 42px);
+  border-radius: 18px;
+}
+.contact-help {
+  display: flex;
+  flex-direction: column;
+  background: var(--wine);
+  color: var(--cream);
+}
+.contact-help > svg {
+  width: 104px;
+  color: #f5cf91;
+  margin-bottom: 30px;
+}
+.contact-help h3 {
+  font-size: clamp(28px, 2.6vw, 38px);
+  color: var(--paper);
+}
+.contact-help p {
+  margin: 12px 0 20px;
+  white-space: pre-line;
+}
+.contact-help a {
+  justify-content: start;
+  gap: 12px;
+  padding: 18px 0;
+  border-top: 1px solid #efca8b52;
+  font-weight: 650;
+}
+.contact-help a:first-of-type {
+  margin-top: auto;
+}
+.contact-help a:last-child {
+  padding-bottom: 0;
+}
+.contact-help a svg {
+  width: 20px;
+  flex: none;
+  color: #f5cf91;
+}
+.contact-help a svg:last-child {
+  margin-left: auto;
+  width: 16px;
+}
+.contact-help a:hover {
+  color: #f5cf91;
+}
+.contact-form {
+  margin: 0;
+  max-width: none;
+  gap: 18px;
+  background: #fffdf9;
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 24px #46131b06;
+}
+.contact-form h3 {
+  font-size: 26px;
+}
+.contact-form label {
+  font-weight: 650;
+  font-size: 14px;
+  text-transform: none;
+  min-width: 0;
+}
+.contact-form label span {
+  float: right;
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 13px;
+}
+.contact-form :is(input:not([type="checkbox"]), textarea, select) {
+  margin-top: 6px;
+  width: 100%;
+  font-weight: 500;
+  font-size: 16px;
+  background: white;
+}
+.contact-form textarea {
+  resize: vertical;
+  min-height: 110px;
+}
+.contact-layout :focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+.contact-form output {
+  color: var(--green);
+}
+.contact-form output[role="alert"] {
+  color: var(--wine);
+}
+@media (max-width: 760px) {
+  .page:has(> .contact-layout) {
+    max-width: 540px;
+    padding-block: 20px 42px;
+  }
+  .page:has(> .contact-layout) h1 {
+    margin-bottom: 16px;
+  }
+  .contact-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .contact-layout > * {
+    padding: 18px;
+  }
+  .contact-form {
+    grid-row: 1;
+    gap: 14px;
+  }
+  .contact-help > svg {
+    width: 76px;
+    margin-bottom: 16px;
+  }
+  .contact-help a {
+    font-size: 14px;
+  }
+}

@@ -9,7 +9,7 @@
     "lint": "eslint",
     "scan": "node tests/secrets.mjs",
     "test:db": "node tests/grants.mjs",
-    "test": "vitest run tests/commerce.test.ts",
+    "test": "vitest run tests/commerce.test.ts tests/recovery.test.ts",
     "e2e": "node --env-file-if-exists=.env.local tests/run.mjs",
     "migrate": "node --env-file-if-exists=.env.local --import tsx db/setup.ts",
     "grant": "node --env-file-if-exists=.env.local --import tsx db/grant.ts",

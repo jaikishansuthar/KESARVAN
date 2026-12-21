@@ -25,14 +25,14 @@ export async function reconcile(input: unknown) {
       sql`insert into events(id) values(${p.id}) on conflict do nothing returning id`,
       tx,
     );
+    const pending = ["Pending", "Payment review"].includes(o.status);
     if (inserted.length) {
-      const outcome =
-        o.status === "Pending"
-          ? "Paid"
-          : o.status === "Expired"
-            ? "Late payment review"
-            : "Review duplicate capture";
-      if (o.status === "Pending" || o.status === "Expired")
+      const outcome = pending
+        ? "Paid"
+        : o.status === "Expired"
+          ? "Late payment review"
+          : "Review duplicate capture";
+      if (pending || o.status === "Expired")
         await tx.execute(
           sql`update orders set status=${outcome} where id=${o.id}`,
         );
@@ -40,8 +40,13 @@ export async function reconcile(input: unknown) {
         sql`insert into records(kind,data) values('reconciliation',${JSON.stringify({ id: o.id, outcome })})`,
       );
     }
-    return ["Pending", "Paid", "Packed", "Dispatched", "Delivered"].includes(
-      o.status,
-    );
+    return [
+      "Payment review",
+      "Pending",
+      "Paid",
+      "Packed",
+      "Dispatched",
+      "Delivered",
+    ].includes(o.status);
   });
 }

@@ -1,0 +1,181 @@
+.page:has(> .checkout) {
+  max-width: 1160px;
+  padding-block: 32px 64px;
+}
+.checkout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.32fr) minmax(340px, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+.checkout > * {
+  min-width: 0;
+  background: #fffdf9;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: clamp(18px, 2vw, 32px);
+  box-shadow: 0 6px 24px #46131b06;
+}
+.checkout h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 25px;
+}
+.checkout h3 svg {
+  color: #986529;
+  width: 21px;
+}
+.checkout form {
+  margin: 0;
+  max-width: none;
+}
+.checkout .delivery {
+  grid-area: 1/1;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 16px;
+}
+.delivery > * {
+  grid-column: 1/-1;
+}
+.delivery label {
+  grid-column: span 3;
+  min-width: 0;
+  text-transform: none;
+  font-size: 14px;
+  font-weight: 650;
+}
+.delivery label.third {
+  grid-column: span 2;
+}
+.delivery .wide {
+  grid-column: 1/-1;
+}
+.delivery h3:last-of-type {
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+  margin-top: 6px;
+}
+.delivery > button:not(.btn) {
+  background: var(--cream);
+  padding: 10px;
+  border-radius: 6px;
+  text-align: left;
+}
+.checkout :is(input:not([type="checkbox"]), textarea, select) {
+  min-width: 0;
+  width: 100%;
+  font-weight: 500;
+  font-size: 15px;
+  background: white;
+  padding: 11px 12px;
+  border-color: var(--line);
+}
+.delivery label :is(input, textarea) {
+  margin-top: 5px;
+}
+.checkout :focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+.checkout .btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.checkout .order-summary {
+  grid-column: 2;
+}
+.checkout .order-summary:only-child {
+  grid-column: 1/-1;
+}
+.order-summary .line {
+  margin: 0;
+  gap: 10px;
+  padding: 16px 0;
+}
+.order-summary .line img {
+  width: 66px;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+.order-summary .line a {
+  font-weight: 700;
+  color: var(--wine);
+}
+.order-summary .counter {
+  margin-top: 6px;
+  padding: 0 5px;
+  gap: 8px;
+}
+.order-summary p {
+  color: var(--green);
+  font-size: 14px;
+  font-weight: 650;
+  margin: 14px 0;
+}
+.checkout .coupon {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.checkout .coupon button {
+  padding: 8px 16px;
+}
+.order-summary dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  row-gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.order-summary dd {
+  text-align: right;
+  font-weight: 650;
+}
+.order-summary :is(dt, dd):last-of-type {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin-top: 6px;
+  font-size: 19px;
+  color: var(--wine);
+  font-weight: 750;
+}
+@media (max-width: 950px) {
+  .checkout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .checkout .order-summary,
+  .checkout .delivery {
+    grid-area: auto;
+  }
+}
+@media (max-width: 600px) {
+  .page:has(> .checkout) {
+    padding-top: 22px;
+  }
+  .page:has(> .checkout) h1 {
+    margin-bottom: 18px;
+  }
+  .checkout > * {
+    padding: 16px;
+  }
+  .checkout .delivery {
+    gap: 12px;
+  }
+  .delivery label,
+  .delivery label.third {
+    grid-column: 1/-1;
+  }
+  .checkout :is(input:not([type="checkbox"]), textarea, select) {
+    font-size: 16px;
+  }
+  .order-summary .line {
+    gap: 6px;
+  }
+  .order-summary .line img {
+    width: 52px;
+  }
+  .checkout h3 {
+    font-size: 22px;
+  }
+}

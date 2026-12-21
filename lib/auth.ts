@@ -7,6 +7,7 @@ import { sql } from "drizzle-orm";
 export async function mail(to: string, subject: string, text: string) {
   if (!process.env.RESEND_KEY) throw Error("Email unavailable");
   const r = await fetch("https://api.resend.com/emails", {
+    signal: AbortSignal.timeout(8000),
     method: "POST",
     headers: {
       Authorization: "Bearer " + process.env.RESEND_KEY,
@@ -19,6 +20,11 @@ export async function mail(to: string, subject: string, text: string) {
 function configure() {
   return betterAuth({
     logger: { disabled: true },
+    advanced: {
+      ipAddress: {
+        ipAddressHeaders: [process.env.TRUSTED_IP_HEADER || "x-local-client"],
+      },
+    },
     database: drizzleAdapter(db(), { provider: "pg", schema }),
     emailAndPassword: {
       enabled: true,

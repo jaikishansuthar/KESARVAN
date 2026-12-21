@@ -23,6 +23,17 @@ try {
     ),
     { code: "23514" },
   );
+  await db.query("update orders set checked_at=now() where false");
+  await db.query(
+    "insert into request_limits values('fixture',1,now()) on conflict(bucket) do update set hits=request_limits.hits+1 returning hits",
+  );
+  await db.query("delete from request_limits where expires<=now()");
+  for (const serial of [1, 2]) {
+    const result = await db.query(
+      "insert into invoice_series values('QA',1) on conflict(series) do update set serial=invoice_series.serial+1 returning serial",
+    );
+    assert.equal(result.rows[0].serial, serial);
+  }
   console.log("Local database privileges passed");
 } finally {
   await db.close();

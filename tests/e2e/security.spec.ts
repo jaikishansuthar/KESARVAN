@@ -40,7 +40,11 @@ test("customer isolation, profile text, privilege and quantity checks", async ({
   browser,
 }) => {
   const a = page.request,
-    b = (await browser.newContext()).request,
+    b = (
+      await browser.newContext({
+        extraHTTPHeaders: { "x-fixture-ip": "192.0.2.2" },
+      })
+    ).request,
     name = "<b data-fixture>Buyer</b>";
   for (const r of [a, b]) {
     const data = {
@@ -118,7 +122,10 @@ test("editor cannot read orders or change status", async ({ request: r }) => {
   expect(html).not.toContain("test@example.com");
   expect(await post(r, { action: "status" })).toBe(403);
 });
-test("local signed payment, replay and fulfillment", async ({ request: r }) => {
+test("support dashboard, local signed payment, replay and fulfillment", async ({
+  request: r,
+  page,
+}) => {
   await login(r, "support");
   const status = (status: string) =>
     post(r, {
@@ -164,4 +171,22 @@ test("local signed payment, replay and fulfillment", async ({ request: r }) => {
   expect(await status("Packed")).toBe(400);
   expect(await status("Dispatched")).toBe(200);
   expect(await status("Packed")).toBe(400);
+  if (process.env.LOCAL_DB?.startsWith(".testdb/run-")) {
+    await test.step("guest enquiry reaches the support dashboard", async () => {
+      const message = "Test enquiry " + crypto.randomUUID();
+      await page.goto("/contact");
+      const form = page.locator(".contact-form");
+      await form.locator("input").fill("buyer@example.com");
+      await form.locator("select").selectOption("bulk-orders");
+      await form.locator("textarea").fill(message);
+      await form.getByRole("button").click();
+      await expect(form.locator("output")).toContainText("received");
+      await expect(form.locator("textarea")).toHaveValue("");
+      const dashboard = await r.get("/admin");
+      expect(dashboard.ok()).toBe(true);
+      const html = await dashboard.text();
+      expect(html).toContain(message);
+      expect(html).toContain("bulk-orders");
+    });
+  }
 });

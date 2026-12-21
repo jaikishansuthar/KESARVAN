@@ -1,3 +1,4 @@
+import { invoiceText, type InvoiceDetails } from "./invoice";
 import { db, rows, demo } from "./db";
 import { sql } from "drizzle-orm";
 import { gateway, ship } from "./providers";
@@ -5,9 +6,12 @@ import { capture, reconcile } from "./payment";
 import { mail } from "./auth";
 export async function release(id: string, status: "Expired" | "Cancelled") {
   await db().transaction(async (tx) => {
-    const from = status === "Expired" ? "Pending" : "Confirmed";
+    const from =
+      status === "Expired"
+        ? sql`status in ('Pending','Payment review')`
+        : sql`status='Confirmed'`;
     const changed = await rows(
-      sql`update orders set status=${status} where id=${id} and status=${from} and shipment is null and not exists(select 1 from operations where order_id=orders.id) returning id`,
+      sql`update orders set status=${status} where id=${id} and ${from} and shipment is null and not exists(select 1 from operations where order_id=orders.id) returning id`,
       tx,
     );
     if (changed.length)
@@ -17,59 +21,107 @@ export async function release(id: string, status: "Expired" | "Cancelled") {
   });
 }
 export async function processJobs() {
+  let failure: unknown;
+  await db().execute(sql`delete from request_limits where expires<now()`);
   for (const o of await rows<{ id: string; payment: string; total: number }>(
-    sql`select id,payment,total from orders where status='Pending' and created<now()-interval '30 minutes' limit 20`,
+    sql`select id,payment,total from orders where status in ('Pending','Payment review') and created<now()-interval '30 minutes' order by checked_at nulls first,created,id limit 20`,
   )) {
-    const order = await gateway("orders/" + o.payment);
-    if (
-      order.id !== o.payment ||
-      order.currency !== "INR" ||
-      order.amount !== o.total ||
-      order.receipt !== o.id
-    ) {
-      console.warn("Provider order mismatch");
-      continue;
+    try {
+      await db().execute(
+        sql`update orders set checked_at=now() where id=${o.id}`,
+      );
+      // No checkout session was exposed until the provider ID was persisted.
+      if (!o.payment) {
+        await release(o.id, "Expired");
+        continue;
+      }
+      const order = await gateway("orders/" + o.payment);
+      if (
+        order.id !== o.payment ||
+        order.currency !== "INR" ||
+        order.amount !== o.total ||
+        order.receipt !== o.id
+      ) {
+        console.warn("Provider order mismatch");
+        continue;
+      }
+      if (
+        (order.status === "paid" && order.amount_paid === o.total) ||
+        order.status === "attempted"
+      ) {
+        const payments = await gateway("orders/" + o.payment + "/payments");
+        const p = (payments.items ?? []).find((item: unknown) => {
+          const r = capture.safeParse(item);
+          return (
+            r.success &&
+            r.data.order_id === o.payment &&
+            r.data.amount === o.total
+          );
+        });
+        if (p) await reconcile(p);
+        else if (order.status === "attempted") {
+          if (
+            order.amount_paid === 0 &&
+            payments.items?.length &&
+            payments.items.length === order.attempts &&
+            payments.items.every(
+              (p: { order_id: string; status: string; captured: boolean }) =>
+                p.order_id === o.payment &&
+                p.status === "failed" &&
+                p.captured === false,
+            )
+          )
+            await release(o.id, "Expired");
+          else
+            await db().execute(
+              sql`update orders set status='Payment review' where id=${o.id} and status='Pending'`,
+            );
+        } else console.warn("Capture needs review");
+      } else if (order.status === "created" && order.amount_paid === 0)
+        await release(o.id, "Expired");
+    } catch (error) {
+      failure ??= error;
     }
-    if (order.status === "paid" && order.amount_paid === o.total) {
-      const payments = await gateway("orders/" + o.payment + "/payments");
-      const p = payments.items.find((item: unknown) => {
-        const r = capture.safeParse(item);
-        return (
-          r.success &&
-          r.data.order_id === o.payment &&
-          r.data.amount === o.total
-        );
-      });
-      if (p) await reconcile(p);
-      else console.warn("Capture needs review");
-    } else if (order.status === "created" && order.amount_paid === 0)
-      await release(o.id, "Expired");
   }
-  if (!process.env.RESEND_KEY || demo) return;
+  if (process.env.RESEND_KEY && !demo) await sendReceipts();
+  if (failure) throw failure;
+}
+async function sendReceipts() {
+  let failure: unknown;
   await db().transaction(async (tx) => {
     const jobs = await rows<{
       id: string;
+      details: InvoiceDetails;
+      created: Date;
       data: { email: string; id: string };
       status: string;
     }>(
-      sql`select j.id,j.data,o.status from jobs j join orders o on o.id::text=j.data->>'id' where not j.done and o.status in ('Confirmed','Paid','Packed','Dispatched','Delivered') limit 10 for update of j skip locked`,
+      sql`select j.id,j.data,o.status,o.details,o.created from jobs j join orders o on o.id::text=j.data->>'id' where not j.done and o.status in ('Confirmed','Paid','Packed','Dispatched','Delivered') limit 10 for update of j skip locked`,
       tx,
     );
     for (const j of jobs) {
-      await mail(
-        j.data.email,
-        "KESARVAN order " + j.data.id,
-        "Thank you for your order. Your reference is " +
-          j.data.id +
-          ". Status is " +
-          j.status +
-          ". Track it at " +
-          process.env.BETTER_AUTH_URL +
-          "/track-order",
-      );
+      try {
+        await mail(
+          j.data.email,
+          "KESARVAN order " + j.data.id,
+          "Thank you for your order. Your reference is " +
+            j.data.id +
+            ". Status is " +
+            j.status +
+            ". Track it at " +
+            process.env.BETTER_AUTH_URL +
+            "/track-order" +
+            "\n\n" +
+            invoiceText(j.details, j.created),
+        );
+      } catch (error) {
+        failure ??= error;
+        continue;
+      }
       await tx.execute(sql`update jobs set done=true where id=${j.id}`);
     }
   });
+  if (failure) throw failure;
 }
 type Address = {
   name: string;
