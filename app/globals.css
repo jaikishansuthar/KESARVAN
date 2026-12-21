@@ -355,10 +355,10 @@ header :is(nav > a, .shop-menu > a, aside a, button):hover,
     ),
     linear-gradient(
       0deg,
-      #46131bcc,
+      #33010Acc,
       transparent 22%,
       transparent 78%,
-      #46131ba6
+      #33010Aa6
     );
 }
 .copy {
