@@ -1,6 +1,10 @@
 const cacheName = "kesarvan-1";
 self.addEventListener("install", (e) =>
-  e.waitUntil(caches.open(cacheName).then((c) => c.add("/offline.html"))),
+  e.waitUntil(
+    caches.open(cacheName).then((c) =>
+      c.add(new Request("/offline.html", { cache: "reload" })),
+    ),
+  ),
 );
 self.addEventListener("fetch", (e) => {
   const r = e.request,

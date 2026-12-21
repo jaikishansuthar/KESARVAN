@@ -1,7 +1,7 @@
 @import "tailwindcss";
 :root {
-  --wine: #46131b;
-  --dark: var(--wine);
+  --wine: #650D1B;
+  --dark: #33010A;
   --header-height: clamp(74px, 5.5vw, 92px);
   --gold: #b88a44;
   --cream: #f8efe1;
@@ -132,7 +132,7 @@ aside,
   align-items: center;
 }
 header {
-  background: var(--wine);
+  background: #33010A;
   color: #fff6e7;
   height: var(--header-height);
   justify-content: space-between;
@@ -347,10 +347,10 @@ header :is(nav > a, .shop-menu > a, aside a, button):hover,
   background:
     linear-gradient(
       90deg,
-      #46131bff 12%,
-      #46131bfa 30%,
-      #46131bd9 40%,
-      #46131b44 57%,
+      #33010Aff 12%,
+      #33010Afa 30%,
+      #33010Ad9 40%,
+      #33010A44 57%,
       transparent 70%
     ),
     linear-gradient(
@@ -1252,7 +1252,7 @@ footer .btn {
   place-content: center;
   justify-items: center;
   gap: 26px;
-  background: var(--wine);
+  background: var(--dark);
   color: #f9d497;
 }
 .shop-loading > div {

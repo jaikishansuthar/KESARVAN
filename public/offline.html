@@ -1,1 +1,53 @@
-<!doctype html><meta name="viewport" content="width=device-width"><title>Offline</title><body style="background:#fff9ef;color:#46131B;text-align:center;padding:15% 5%"><h1>KESARVAN</h1><p>You’re offline. Reconnect to check fresh stock and prices.</p><a href="/">Try again</a></body>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Offline | KESARVAN</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        min-height: 100svh;
+        display: grid;
+        place-items: center;
+        text-align: center;
+        background: #33010a;
+        color: #fff9ef;
+        font: 1rem/1.5 system-ui, sans-serif;
+      }
+      main { padding: 2rem 1rem; }
+      .logo {
+        color: #f9d497;
+        font: 600 clamp(1.5rem, 5vw, 2.5rem) Georgia, serif;
+        letter-spacing: 0.09em;
+      }
+      svg { display: block; width: 3em; margin: 0 auto 0.25em; }
+      h1 { margin: 2.5rem 0 0; font: 2rem Georgia, serif; }
+      p { max-width: 32ch; margin: 0.75rem auto 1.75rem; }
+      a {
+        display: inline-block;
+        padding: 0.75rem 2rem;
+        background: #f9d497;
+        color: #33010a;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      a:hover { background: #fff9ef; }
+      a:focus-visible { outline: 2px solid #fff9ef; outline-offset: 4px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="logo">
+        <svg viewBox="0 0 120 38" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true">
+          <path d="M1 36h118M10 32h100M20 32V20h20v12m40 0V20h20v12M18 20q0-6 12-10 12 4 12 10m36 0q0-6 12-10 12 4 12 10M30 10V5m60 5V5M43 32V16h34v16M40 16Q40 9 60 4q20 5 20 12M60 4V0M51 32v-8q9-12 18 0v8M26 32v-6q4-6 8 0v6m52 0v-6q4-6 8 0v6M11 32V22L7 26m102 6V22l4 4" />
+        </svg>
+        KESARVAN
+      </div>
+      <h1>You’re offline</h1>
+      <p>Reconnect to check fresh stock and prices.</p>
+      <a href="/">Try again</a>
+    </main>
+  </body>
+</html>
