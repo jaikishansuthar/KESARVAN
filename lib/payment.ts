@@ -26,13 +26,14 @@ export async function reconcile(input: unknown) {
       tx,
     );
     const pending = ["Pending", "Payment review"].includes(o.status);
+    const released = ["Expired", "Failed"].includes(o.status);
     if (inserted.length) {
       const outcome = pending
         ? "Paid"
-        : o.status === "Expired"
+        : released
           ? "Late payment review"
           : "Review duplicate capture";
-      if (pending || o.status === "Expired")
+      if (pending || released)
         await tx.execute(
           sql`update orders set status=${outcome} where id=${o.id}`,
         );

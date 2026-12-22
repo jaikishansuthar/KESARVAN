@@ -11,6 +11,7 @@ import {
   matches,
   money,
   Item,
+  type SavedAddress,
 } from "@/lib/data";
 import { demo, rows } from "@/lib/db";
 import { getStorefront } from "@/lib/storefront";
@@ -144,7 +145,7 @@ export async function renderStore(path: string, q: Record<string, string>) {
   const addresses = async () =>
     u
       ? (
-          await rows<{ data: string[] }>(
+          await rows<{ data: SavedAddress[] }>(
             sql`select data from preferences where uid=${u.id} and kind='address'`,
           )
         )[0]?.data || []
@@ -430,11 +431,16 @@ export async function renderStore(path: string, q: Record<string, string>) {
         );
       if (path === "order/failed")
         return (
-          <p>
-            Payment could not be confirmed.{" "}
-            <Link href="/checkout">Check or resume payment</Link>{" "}
+          <section>
+            <p>
+              {q.reason === "unverified"
+                ? "We couldn’t confirm your payment. Check your order before paying again."
+                : "Checkout failed. Your items are still in your bag."}
+            </p>
+            {q.id && <p>Order reference {q.id}</p>}
+            <Link className="btn" href="/checkout">Start checkout again</Link>
             {links(["track-order", "contact"])}
-          </p>
+          </section>
         );
       if (path === "track-order")
         return (
@@ -494,7 +500,7 @@ export async function renderStore(path: string, q: Record<string, string>) {
           return (
             <section>
               <h3>Saved addresses</h3>
-              <Addresses saved={await addresses()} />
+              <Addresses saved={await addresses()} email={u.email} />
             </section>
           );
         if (path === "account/profile")

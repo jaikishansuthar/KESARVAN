@@ -340,14 +340,15 @@ try {
       if (url.href === "https://checkout.razorpay.com/v1/checkout.js")
         return route.fulfill({
           contentType: "application/javascript",
-          body: "window.Razorpay=class{constructor(options){this.options=options}open(){window.session=this.options}}",
+          body: "window.Razorpay=class{constructor(options){this.options=options}on(event,handler){this.options[event]=handler}open(){window.session=this.options}}",
         });
       return route.abort();
     });
-    await page.goto(urls[0] + "/product/kaju-katli");
-    await page.locator(".detail").getByText("Add to bag").click();
-    await page.goto(urls[0] + "/checkout");
-    for (const k of [
+    const login = await page.request.post(urls[0] + "/api/auth/sign-in/email", {
+      headers: { origin: urls[0] }, data: customer,
+    });
+    assert.equal(login.status(), 200);
+    const fields = [
       "name",
       "email",
       "phone",
@@ -355,37 +356,52 @@ try {
       "city",
       "state",
       "pin",
-    ])
-      await page.locator("main input[name=" + k + "]").fill(online[k]);
+    ];
+    const field = (k) => page.locator("main input[name=" + k + "]");
+    await page.goto(urls[0] + "/account/addresses");
+    for (const k of fields) await field(k).fill(online[k]);
+    await page.getByRole("button", { name: "Save address" }).click();
+    await page.getByText("Address saved.").waitFor();
+    await page.goto(urls[0] + "/product/kaju-katli");
+    await page.locator(".detail").getByText("Add to bag").click();
+    await page.goto(urls[0] + "/checkout");
+    await page.getByRole("button", { name: /Street/ }).click();
+    for (const k of fields) assert.equal(await field(k).inputValue(), online[k]);
     await page.getByLabel("Payment", { exact: true }).selectOption("online");
     await page.getByRole("button", { name: /Place order/ }).click();
     await page.waitForFunction(() => window.session?.order_id);
     const first = await page.evaluate(() => window.session.order_id);
     await page.evaluate(() => window.session.modal.ondismiss());
     await page.waitForURL("**/order/failed");
-    await page.getByText("Check or resume payment").click();
-    await page.getByText("Resume payment", { exact: true }).click();
+    assert.equal(await stock(), 1);
+    assert.equal((await admin`select status from orders where payment=${first}`)[0].status, "Failed");
+    await page.getByText("Start checkout again").click();
+    assert.equal(await field("address").inputValue(), "");
+    for (const k of fields) await field(k).fill(online[k]);
+    await page.getByLabel("Payment", { exact: true }).selectOption("online");
+    await page.getByRole("button", { name: /Place order/ }).click();
+    await page.waitForFunction((id) => window.session?.order_id && window.session.order_id !== id, first);
     const current = await page.evaluate(() => ({
       id: window.session.order_id,
       amount: window.session.amount,
       key: window.session.key,
     }));
-    assert.equal(current.id, first);
+    assert.notEqual(current.id, first);
     assert.equal(current.key, "rzp_test_local");
-    const pid = "pay_Z" + first.slice(6) + "Z" + current.amount;
+    const pid = "pay_Z" + current.id.slice(6) + "Z" + current.amount;
     await page.evaluate((r) => window.session.handler(r), {
-      razorpay_order_id: first,
+      razorpay_order_id: current.id,
       razorpay_payment_id: pid,
-      razorpay_signature: sign(secret, first + "|" + pid),
+      razorpay_signature: sign(secret, current.id + "|" + pid),
     });
     await page.waitForURL("**/order/success?id=*");
     const paid =
-      await admin`select status,total from orders where payment=${first}`;
+      await admin`select status,total from orders where payment=${current.id}`;
     assert.equal(paid.length, 1);
     assert.equal(paid[0].status, "Paid");
     assert.equal(paid[0].total, current.amount);
     console.log(
-      "Mobile mock checkout, dismissal, resume and signed callback passed",
+      "Mobile saved address, dismissal, fresh checkout and signed callback passed",
     );
   } finally {
     await browser.close();

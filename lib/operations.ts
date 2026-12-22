@@ -4,10 +4,10 @@ import { sql } from "drizzle-orm";
 import { gateway, ship } from "./providers";
 import { capture, reconcile } from "./payment";
 import { mail } from "./auth";
-export async function release(id: string, status: "Expired" | "Cancelled") {
+export async function release(id: string, status: "Expired" | "Failed" | "Cancelled") {
   await db().transaction(async (tx) => {
     const from =
-      status === "Expired"
+      status !== "Cancelled"
         ? sql`status in ('Pending','Payment review')`
         : sql`status='Confirmed'`;
     const changed = await rows(
@@ -20,6 +20,58 @@ export async function release(id: string, status: "Expired" | "Cancelled") {
       );
   });
 }
+export async function checkPayment(o: { id: string; payment: string; total: number }, unpaid: "Expired" | "Failed") {
+  // No checkout session was exposed until the provider ID was persisted.
+  if (!o.payment) {
+    await release(o.id, unpaid);
+    return;
+  }
+  const order = await gateway("orders/" + o.payment);
+  if (
+    order.id !== o.payment ||
+    order.currency !== "INR" ||
+    order.amount !== o.total ||
+    order.receipt !== o.id
+  ) {
+    console.warn("Provider order mismatch");
+    return;
+  }
+  if (
+    (order.status === "paid" && order.amount_paid === o.total) ||
+    order.status === "attempted"
+  ) {
+    const payments = await gateway("orders/" + o.payment + "/payments");
+    const p = (payments.items ?? []).find((item: unknown) => {
+      const r = capture.safeParse(item);
+      return (
+        r.success &&
+        r.data.order_id === o.payment &&
+        r.data.amount === o.total
+      );
+    });
+    if (p) await reconcile(p);
+    else if (order.status === "attempted") {
+      if (
+        order.amount_paid === 0 &&
+        payments.items?.length &&
+        payments.items.length === order.attempts &&
+        payments.items.every(
+          (p: { order_id: string; status: string; captured: boolean }) =>
+            p.order_id === o.payment &&
+            p.status === "failed" &&
+            p.captured === false,
+        )
+      )
+        await release(o.id, unpaid);
+      else
+        await db().execute(
+          sql`update orders set status='Payment review' where id=${o.id} and status='Pending'`,
+        );
+    } else console.warn("Capture needs review");
+  } else if (order.status === "created" && order.amount_paid === 0)
+    await release(o.id, unpaid);
+}
+
 export async function processJobs() {
   let failure: unknown;
   await db().execute(sql`delete from request_limits where expires<now()`);
@@ -30,55 +82,7 @@ export async function processJobs() {
       await db().execute(
         sql`update orders set checked_at=now() where id=${o.id}`,
       );
-      // No checkout session was exposed until the provider ID was persisted.
-      if (!o.payment) {
-        await release(o.id, "Expired");
-        continue;
-      }
-      const order = await gateway("orders/" + o.payment);
-      if (
-        order.id !== o.payment ||
-        order.currency !== "INR" ||
-        order.amount !== o.total ||
-        order.receipt !== o.id
-      ) {
-        console.warn("Provider order mismatch");
-        continue;
-      }
-      if (
-        (order.status === "paid" && order.amount_paid === o.total) ||
-        order.status === "attempted"
-      ) {
-        const payments = await gateway("orders/" + o.payment + "/payments");
-        const p = (payments.items ?? []).find((item: unknown) => {
-          const r = capture.safeParse(item);
-          return (
-            r.success &&
-            r.data.order_id === o.payment &&
-            r.data.amount === o.total
-          );
-        });
-        if (p) await reconcile(p);
-        else if (order.status === "attempted") {
-          if (
-            order.amount_paid === 0 &&
-            payments.items?.length &&
-            payments.items.length === order.attempts &&
-            payments.items.every(
-              (p: { order_id: string; status: string; captured: boolean }) =>
-                p.order_id === o.payment &&
-                p.status === "failed" &&
-                p.captured === false,
-            )
-          )
-            await release(o.id, "Expired");
-          else
-            await db().execute(
-              sql`update orders set status='Payment review' where id=${o.id} and status='Pending'`,
-            );
-        } else console.warn("Capture needs review");
-      } else if (order.status === "created" && order.amount_paid === 0)
-        await release(o.id, "Expired");
+      await checkPayment(o, "Expired");
     } catch (error) {
       failure ??= error;
     }

@@ -11,7 +11,7 @@ export async function gateway(path: string, body?: unknown) {
       "Content-Type": "application/json",
     },
     body: JSON.stringify(body),
-  });
+  }).catch(() => { throw Error("Payment service unavailable"); });
   if (!r.ok) throw Error("Payment service unavailable");
   return r.json();
 }

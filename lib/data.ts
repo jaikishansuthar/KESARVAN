@@ -80,6 +80,17 @@ export type Product = {
   rating: number;
   reviews: number;
 };
+export type DeliveryAddress = {
+  name: string;
+  phone: string;
+  email: string;
+  address: string;
+  city: string;
+  state: string;
+  pin: string;
+};
+// Older accounts saved only a street address.
+export type SavedAddress = DeliveryAddress | string;
 export type Item = { sku: string; qty: number };
 export const money = (n: number) => "₹" + (n / 100).toLocaleString("en-IN");
 export const seeds = `Kaju Katli|2|1|340|Cashew, sugar

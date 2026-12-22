@@ -2,6 +2,7 @@ import { razorpay } from "@/lib/razorpay";
 import { throttle } from "@/lib/limits";
 import { invoiceTerms, issueInvoice } from "@/lib/invoice";
 import { reconcile } from "@/lib/payment";
+import { checkPayment, release } from "@/lib/operations";
 import { createHmac } from "node:crypto";
 import { localImage } from "@/lib/data";
 import { sql } from "drizzle-orm";
@@ -23,6 +24,15 @@ const items = z
 const email = z.email().max(200),
   pin = z.string().regex(/^[1-9]\d{5}$/),
   str = z.string().trim().min(1).max(500);
+const deliveryFields = {
+  name: str,
+  email,
+  phone: z.string().regex(/^[6-9]\d{9}$/),
+  address: str,
+  city: str,
+  state: str,
+  pin,
+};
 export async function GET() {
   const u = await viewer();
   return json(
@@ -54,9 +64,15 @@ async function delivery(code: string, weight: number, cod: boolean) {
 }
 export async function POST(req: Request) {
   try {
+    const origin = req.headers.get("origin");
+    const configuredOrigin = new URL(process.env.BETTER_AUTH_URL || req.url).origin;
+    const requestUrl = new URL(req.url);
+    const localOrigin =
+      process.env.NODE_ENV === "development" &&
+      /^(localhost|127\.0\.0\.1|\[::1\])$/.test(requestUrl.hostname) &&
+      origin === requestUrl.origin;
     if (
-      req.headers.get("origin") !==
-        new URL(process.env.BETTER_AUTH_URL || req.url).origin ||
+      (origin !== configuredOrigin && !localOrigin) ||
       !req.headers.get("content-type")?.startsWith("application/json")
     )
       return json({ error: "Invalid origin" }, { status: 403 });
@@ -141,6 +157,20 @@ export async function POST(req: Request) {
         throw Error("Awaiting capture");
       return json({ message: "Payment checked" });
     }
+    if (a === "dismiss") {
+      const id = z.uuid().parse(b.id);
+      const recovery = z.uuid().parse(b.recovery);
+      const lookup = () => rows<{ id: string; payment: string; total: number; status: string }>(
+        sql`select id,payment,total,status from checkout_requests join orders using(id)
+            where id=${id} and recovery=${recovery} and uid is not distinct from ${uid}::text
+            and payment is not null`,
+      );
+      const [order] = await lookup();
+      if (!order) throw Error();
+      if (["Pending", "Payment review"].includes(order.status))
+        await checkPayment(order, "Failed");
+      return json({ status: (await lookup())[0]?.status });
+    }
     if (a === "quote" || a === "order") {
       const base = {
         id: z.uuid(),
@@ -156,7 +186,7 @@ export async function POST(req: Request) {
         .sort((x, y) => x.sku.localeCompare(y.sku));
       if (new Set(lines.map((i) => i.sku)).size !== lines.length) throw Error();
       const online = b.method === "online";
-      if (online && !razorpay().enabled) throw Error();
+      if (online && !razorpay().enabled) throw Error("Online payment is currently unavailable");
       const id = z.uuid().parse(b.id);
       const details =
         a === "order"
@@ -164,13 +194,7 @@ export async function POST(req: Request) {
               .strictObject({
                 ...base,
                 token: z.string(),
-                name: str,
-                email,
-                phone: z.string().regex(/^[6-9]\d{9}$/),
-                address: str,
-                city: str,
-                state: str,
-                pin,
+                ...deliveryFields,
                 method: z.enum(["cod", "online"]),
                 gift: z.string().max(400),
                 code: z.string().max(60),
@@ -345,14 +369,19 @@ export async function POST(req: Request) {
           amount: Number(response.total),
           currency: "INR",
           receipt: id,
+        }).catch(async (error) => {
+          await release(id, "Failed");
+          throw error;
         });
         if (
           !/^order_[a-zA-Z0-9]+$/.test(order.id) ||
           order.amount !== Number(response.total) ||
           order.currency !== "INR" ||
           order.receipt !== id
-        )
-          throw Error();
+        ) {
+          await release(id, "Failed");
+          throw Error("Payment service unavailable");
+        }
         await db().transaction(async (tx) => {
           const changed = await rows(
             sql`update orders set payment=${order.id} where id=${id} and status='Pending' and payment is null returning id`,
@@ -390,7 +419,10 @@ export async function POST(req: Request) {
               items: items.parse(b.items),
               wish: z.array(str).max(200).parse(b.wish),
             }
-          : z.array(str).max(12).parse(b.address);
+          : z
+              .array(z.union([str, z.strictObject(deliveryFields)]))
+              .max(12)
+              .parse(b.address);
       return run(
         sql`insert into preferences values(${uid},${a},${JSON.stringify(data)}) on conflict(uid,kind) do update set data=excluded.data`,
       );
@@ -513,7 +545,7 @@ export async function POST(req: Request) {
     return json(
       {
         error:
-          /^(Tax configuration unavailable|Enter the full delivery state|Check order status|Total changed|Insufficient stock|Verification required|Awaiting capture|Delivery unavailable|Coupon not applicable|Delivered purchase required)$/.test(
+          /^(Online payment is currently unavailable|Payment service unavailable|Tax configuration unavailable|Enter the full delivery state|Check order status|Total changed|Insufficient stock|Verification required|Awaiting capture|Delivery unavailable|Coupon not applicable|Delivered purchase required)$/.test(
             msg,
           )
             ? msg

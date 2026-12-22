@@ -1,12 +1,13 @@
 "use client";
 import { useState, useEffect, ReactNode } from "react";
 import { useBag, Cart } from "./store";
-import { money, Product, Item } from "@/lib/data";
-import { useForm } from "react-hook-form";
+import { money, Product, Item, type SavedAddress, type DeliveryAddress } from "@/lib/data";
+import { useForm, type UseFormRegister } from "react-hook-form";
 import { useRouter } from "next/navigation";
 import Script from "next/script";
 import { MapPin, ShoppingBag, Wallet } from "lucide-react";
 import "./checkout.css";
+class StoreError extends Error {}
 async function send(data: object, url = "/api/store") {
   const r = await fetch(url, {
     method: "POST",
@@ -14,7 +15,7 @@ async function send(data: object, url = "/api/store") {
     body: JSON.stringify(data),
   });
   const d = await r.json();
-  if (!r.ok) throw Error(d.error || d.message || "Please try again");
+  if (!r.ok) throw new StoreError(d.error || d.message || "Please try again");
   return d;
 }
 const enquiryHints = {
@@ -255,6 +256,65 @@ export function Form({
     </form>
   );
 }
+function addressLabel(a: SavedAddress) {
+  return typeof a === "string"
+    ? a
+    : [a.name, a.address, a.city, a.state, a.pin, a.phone, a.email].join(", ");
+}
+
+function DeliveryFields({ register, email }: {
+  register: UseFormRegister<Record<string, string>>;
+  email: string;
+}) {
+  return (
+    <>
+      {[
+        ["name", "Full name", "name"],
+        ["phone", "Mobile number", "tel-national", "10-digit number"],
+        ["email", "Email address", "email"],
+        [
+          "address",
+          "Street address",
+          "street-address",
+          "House number, street and locality",
+        ],
+        ["city", "City", "address-level2"],
+        ["state", "State", "address-level1"],
+        ["pin", "PIN code", "postal-code", "6-digit PIN"],
+      ].map(([f, label, complete, placeholder]) => (
+        <label
+          key={f}
+          className={
+            f === "address" || f === "email"
+              ? "wide"
+              : ["city", "state", "pin"].includes(f)
+                ? "third"
+                : undefined
+          }
+        >
+          {label}
+          <input
+            {...register(f)}
+            autoComplete={complete}
+            placeholder={placeholder}
+            inputMode={f === "pin" || f === "phone" ? "numeric" : undefined}
+            maxLength={f === "pin" ? 6 : f === "phone" ? 10 : f === "email" ? 200 : 500}
+            defaultValue={f === "email" ? email : ""}
+            type={f === "email" ? "email" : f === "phone" ? "tel" : "text"}
+            required
+            pattern={
+              f === "pin"
+                ? "[1-9][0-9]{5}"
+                : f === "phone"
+                  ? "[6-9][0-9]{9}"
+                  : undefined
+            }
+          />
+        </label>
+      ))}
+    </>
+  );
+}
 type Quote = {
   tax?: number;
   token: string;
@@ -271,7 +331,7 @@ export function Checkout({
 }: {
   products: Product[];
   online: boolean;
-  addresses: string[];
+  addresses: SavedAddress[];
   email: string;
 }) {
   const router = useRouter();
@@ -279,9 +339,7 @@ export function Checkout({
   const [recovery, setRecovery] = useState("");
   const [recovered, setRecovered] = useState<{
     recovered: string;
-    order?: string;
     total: number;
-    key?: string;
   }>();
   const [code, C] = useState(""),
     [pricing, setPricing] = useState<{
@@ -314,7 +372,13 @@ export function Checkout({
       send({ action: "quote", items, code, id, recovery })
         .then((q) => {
           if (live && q.recovered) {
-            setRecovered(q);
+            if (["Confirmed", "Paid", "Packed", "Dispatched", "Delivered"].includes(q.recovered)) {
+              setRecovered(q);
+            } else {
+              sessionStorage.removeItem("pending-checkout");
+              I(crypto.randomUUID());
+              setRecovery(crypto.randomUUID());
+            }
             return;
           }
           if (live) {
@@ -341,19 +405,44 @@ export function Checkout({
   const paymentError = sdk === "failed" && (
     <output>Razorpay could not load. Refresh to retry.</output>
   );
+  function failCheckout(unverified = false) {
+    sessionStorage.removeItem("pending-checkout");
+    router.replace("/order/failed" + (unverified ? "?reason=unverified&id=" + id : ""));
+  }
+  async function dismissPayment() {
+    try {
+      const { status } = await send({ action: "dismiss", id, recovery });
+      if (["Paid", "Packed", "Dispatched", "Delivered"].includes(status)) return done();
+      failCheckout(!["Failed", "Expired"].includes(status));
+    } catch {
+      failCheckout(true);
+    }
+  }
   function openPayment(d: { order?: string; key?: string; total: number }) {
     const Razorpay = (
       window as unknown as {
-        Razorpay: new (o: object) => { open: () => void };
+        Razorpay: new (o: object) => {
+          open: () => void;
+          on: (event: string, callback: () => void) => void;
+        };
       }
     ).Razorpay;
-    new Razorpay({
+    let finished = false;
+    function failed() {
+      if (finished) return;
+      finished = true;
+      void dismissPayment();
+    }
+    const checkout = new Razorpay({
       order_id: d.order,
       key: d.key,
       amount: d.total,
       currency: "INR",
-      modal: { ondismiss: () => router.push("/order/failed") },
+      retry: { enabled: false },
+      modal: { ondismiss: failed },
       handler: async (r: Record<string, string>) => {
+        if (finished) return;
+        finished = true;
         try {
           await send({
             action: "verify",
@@ -364,10 +453,12 @@ export function Checkout({
           });
           done();
         } catch {
-          router.push("/order/failed");
+          failCheckout(true);
         }
       },
-    }).open();
+    });
+    checkout.on("payment.failed", failed);
+    checkout.open();
   }
   function done() {
     const submitted = JSON.parse(
@@ -404,40 +495,9 @@ export function Checkout({
     return (
       <section>
         <h3>Order {id}</h3>
-        <p>{recovered.recovered}</p>
-        {recovered.recovered === "Pending" && recovered.order && (
-          <>
-            {paymentScript}
-            {paymentError}
-            <button
-              className="btn"
-              disabled={sdk !== "ready"}
-              onClick={() => openPayment(recovered)}
-            >
-              Resume payment
-            </button>
-          </>
-        )}
-        {["Confirmed", "Paid", "Packed", "Dispatched", "Delivered"].includes(
-          recovered.recovered,
-        ) ? (
-          <button className="btn" onClick={done}>
-            View confirmation
-          </button>
-        ) : ["Expired", "Cancelled", "Refunded"].includes(
-            recovered.recovered,
-          ) ? (
-          <button
-            onClick={() => {
-              sessionStorage.removeItem("pending-checkout");
-              location.reload();
-            }}
-          >
-            Start new checkout
-          </button>
-        ) : (
-          <button onClick={() => location.reload()}>Check status again</button>
-        )}
+        <button className="btn" onClick={done}>
+          View confirmation
+        </button>
       </section>
     );
   return (
@@ -528,8 +588,16 @@ export function Checkout({
                 token: quote?.token,
               });
               if (!d.order) return done();
-              openPayment(d);
+              try {
+                openPayment(d);
+              } catch {
+                await dismissPayment();
+              }
             } catch (e) {
+              if (e instanceof StoreError) {
+                failCheckout();
+                return;
+              }
               E(
                 (e as Error).message +
                   " · Reference " +
@@ -544,59 +612,19 @@ export function Checkout({
             <MapPin aria-hidden />
             Delivery details
           </h3>
-          {addresses.map((a) => (
+          {addresses.map((a, i) => (
             <button
               type="button"
-              key={a}
-              onClick={() => setValue("address", a)}
+              key={i}
+              onClick={() => {
+                if (typeof a === "string") setValue("address", a);
+                else for (const [field, value] of Object.entries(a)) setValue(field, value);
+              }}
             >
-              {a}
+              {addressLabel(a)}
             </button>
           ))}
-          {[
-            ["name", "Full name", "name"],
-            ["phone", "Mobile number", "tel-national", "10-digit number"],
-            ["email", "Email address", "email"],
-            [
-              "address",
-              "Street address",
-              "street-address",
-              "House number, street and locality",
-            ],
-            ["city", "City", "address-level2"],
-            ["state", "State", "address-level1"],
-            ["pin", "PIN code", "postal-code", "6-digit PIN"],
-          ].map(([f, label, complete, placeholder]) => (
-            <label
-              key={f}
-              className={
-                f === "address" || f === "email"
-                  ? "wide"
-                  : ["city", "state", "pin"].includes(f)
-                    ? "third"
-                    : undefined
-              }
-            >
-              {label}
-              <input
-                {...register(f)}
-                autoComplete={complete}
-                placeholder={placeholder}
-                inputMode={f === "pin" || f === "phone" ? "numeric" : undefined}
-                maxLength={f === "pin" ? 6 : f === "phone" ? 10 : undefined}
-                defaultValue={f === "email" ? email : ""}
-                type={f === "email" ? "email" : f === "phone" ? "tel" : "text"}
-                required
-                pattern={
-                  f === "pin"
-                    ? "[1-9][0-9]{5}"
-                    : f === "phone"
-                      ? "[6-9][0-9]{9}"
-                      : undefined
-                }
-              />
-            </label>
-          ))}
+          <DeliveryFields register={register} email={email} />
           <label className="wide">
             Gift message or delivery instructions (optional)
             <textarea rows={2} maxLength={400} {...register("gift")} />
@@ -613,6 +641,7 @@ export function Checkout({
               </option>
             )}
           </select>
+          {!online && <small>Online payments are currently unavailable.</small>}
           {paymentScript}
           {paymentError}
           {(error || current?.error) && (
@@ -626,18 +655,21 @@ export function Checkout({
     </div>
   );
 }
-export function Addresses({ saved }: { saved: string[] }) {
+export function Addresses({ saved, email }: { saved: SavedAddress[]; email: string }) {
+  const { register, handleSubmit, reset } = useForm<Record<string, string>>({
+    defaultValues: { email },
+  });
   const [list, L] = useState(saved),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
-  async function save(address: string[], form?: HTMLFormElement) {
+  async function save(address: SavedAddress[], adding = false) {
     setBusy(true);
     setMessage("");
     try {
       await send({ action: "address", address });
       L(address);
-      form?.reset();
-      setMessage(form ? "Address saved." : "Address removed.");
+      if (adding) reset();
+      setMessage(adding ? "Address saved." : "Address removed.");
     } catch (e) {
       setMessage((e as Error).message);
     } finally {
@@ -649,7 +681,7 @@ export function Addresses({ saved }: { saved: string[] }) {
       {!list.length && <p>Save a delivery address to use at checkout.</p>}
       {list.map((a, i) => (
         <p className="saved-address" key={i}>
-          {a}
+          {addressLabel(a)}
           <button
             disabled={busy}
             onClick={() => save(list.filter((_, j) => j !== i))}
@@ -660,29 +692,17 @@ export function Addresses({ saved }: { saved: string[] }) {
       ))}
       {list.length < 12 ? (
         <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const address = String(
-              new FormData(e.currentTarget).get("address"),
-            ).trim();
-            if (!address) return setMessage("Enter a delivery address.");
-            if (list.includes(address))
+          className="delivery"
+          onSubmit={handleSubmit((values) => {
+            const address = Object.fromEntries(
+              Object.entries(values).map(([field, value]) => [field, value.trim()]),
+            ) as DeliveryAddress;
+            if (list.some((a) => addressLabel(a) === addressLabel(address)))
               return setMessage("This address is already saved.");
-            save([...list, address], e.currentTarget);
-          }}
+            return save([...list, address], true);
+          })}
         >
-          <label>
-            New address
-            <textarea
-              rows={3}
-              disabled={busy}
-              maxLength={500}
-              autoComplete="street-address"
-              required
-              name="address"
-              placeholder="House, street and locality"
-            />
-          </label>
+          <DeliveryFields register={register} email={email} />
           <button className="btn" disabled={busy}>
             Save address
           </button>
