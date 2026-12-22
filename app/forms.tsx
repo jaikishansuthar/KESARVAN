@@ -1,4 +1,5 @@
 "use client";
+import { orderState } from "@/lib/order-state";
 import { useState, useEffect, ReactNode } from "react";
 import { useBag, Cart } from "./store";
 import { money, Product, Item, type SavedAddress, type DeliveryAddress } from "@/lib/data";
@@ -256,10 +257,77 @@ export function Form({
     </form>
   );
 }
-function addressLabel(a: SavedAddress) {
-  return typeof a === "string"
-    ? a
-    : [a.name, a.address, a.city, a.state, a.pin, a.phone, a.email].join(", ");
+const addressKeys = ["name", "phone", "email", "address", "city", "state", "pin"] as const;
+
+function useAddressBook(saved: SavedAddress[]) {
+  const [list, setList] = useState(saved);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+  async function update(next: SavedAddress[], adding: boolean) {
+    setSaving(true);
+    setMessage("");
+    try {
+      await send({ action: "address", address: next });
+      setList(next);
+      setMessage(adding ? "Address saved." : "Address removed.");
+      return true;
+    } catch (e) {
+      setMessage((e as Error).message);
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }
+  async function add(values: Record<string, string>) {
+    const address = Object.fromEntries(
+      addressKeys.map((key) => [key, values[key].trim()]),
+    ) as DeliveryAddress;
+    if (list.some((a) => typeof a !== "string" && addressKeys.every((key) => a[key] === address[key]))) {
+      setMessage("This address is already saved.");
+      return false;
+    }
+    return update([...list, address], true);
+  }
+  return { list, saving, message, setMessage, add,
+    remove: (index: number) => update(list.filter((_, i) => i !== index), false),
+  };
+}
+
+function AddressCards({ book, onUse, disabled }: {
+  book: ReturnType<typeof useAddressBook>;
+  onUse?: (a: SavedAddress) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="address-book">
+      {book.list.map((a, i) => (
+        <div className="saved-address" key={i}>
+          <div className="address-details">
+            {typeof a === "string" ? a : (
+              <>
+                <strong>{a.name}</strong>
+                <span>{a.address}</span>
+                <span>{a.city}, {a.state} – {a.pin}</span>
+                <span className="address-contact">{a.phone}</span>
+                <span className="address-contact">{a.email}</span>
+              </>
+            )}
+          </div>
+          <div className="address-actions">
+            {onUse ? (
+              <button className="address-use" type="button" disabled={disabled || book.saving} onClick={() => onUse(a)}>
+                Use this address
+              </button>
+            ) : (
+              <button type="button" disabled={book.saving} onClick={() => book.remove(i)}>
+                Delete saved address
+              </button>
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 function DeliveryFields({ register, email }: {
@@ -354,7 +422,8 @@ export function Checkout({
   const current =
     pricing?.items === items && pricing.code === code ? pricing : undefined;
   const quote = current?.quote;
-  const { register, handleSubmit, setValue } =
+  const book = useAddressBook(addresses);
+  const { register, handleSubmit, setValue, getValues } =
     useForm<Record<string, string>>();
   useEffect(() => {
     queueMicrotask(() => {
@@ -372,7 +441,7 @@ export function Checkout({
       send({ action: "quote", items, code, id, recovery })
         .then((q) => {
           if (live && q.recovered) {
-            if (["Confirmed", "Paid", "Packed", "Dispatched", "Delivered"].includes(q.recovered)) {
+            if (orderState(q.recovered).placed || orderState(q.recovered).review) {
               setRecovered(q);
             } else {
               sessionStorage.removeItem("pending-checkout");
@@ -406,8 +475,8 @@ export function Checkout({
     <output>Razorpay could not load. Refresh to retry.</output>
   );
   function failCheckout(unverified = false) {
-    sessionStorage.removeItem("pending-checkout");
-    router.replace("/order/failed" + (unverified ? "?reason=unverified&id=" + id : ""));
+    if (!unverified) sessionStorage.removeItem("pending-checkout");
+    router.replace("/order/failed?id=" + id + (unverified ? "&reason=unverified" : ""));
   }
   async function dismissPayment() {
     try {
@@ -491,6 +560,18 @@ export function Checkout({
     }
     router.push("/order/success?id=" + id);
   }
+  if (recovered && orderState(recovered.recovered).review)
+    return (
+      <section>
+        <h3>Check payment status</h3>
+        <p>{orderState(recovered.recovered).message}</p>
+        <p>Reference {id}</p>
+        <button className="btn" disabled={busy} onClick={() => {
+          B(true);
+          void dismissPayment();
+        }}>Check payment status</button>
+      </section>
+    );
   if (recovered)
     return (
       <section>
@@ -570,7 +651,7 @@ export function Checkout({
         <form
           className="delivery"
           onSubmit={handleSubmit(async (values) => {
-            if (!quote || busy) return;
+            if (!quote || busy || book.saving) return;
             E("");
             B(true);
             try {
@@ -595,16 +676,19 @@ export function Checkout({
               }
             } catch (e) {
               if (e instanceof StoreError) {
-                failCheckout();
+                if (e.message === "Check order status") {
+                  failCheckout(true);
+                  return;
+                }
+                sessionStorage.removeItem("pending-checkout");
+                E(e.message);
+                B(false);
+                setPricing(undefined);
+                I(crypto.randomUUID());
+                setRecovery(crypto.randomUUID());
                 return;
               }
-              E(
-                (e as Error).message +
-                  " · Reference " +
-                  id +
-                  ". Refresh checkout to check the order before retrying.",
-              );
-              B(false);
+              E("We couldn’t confirm your order. Refresh checkout to check the status before retrying. Reference " + id);
             }
           })}
         >
@@ -612,19 +696,45 @@ export function Checkout({
             <MapPin aria-hidden />
             Delivery details
           </h3>
-          {addresses.map((a, i) => (
-            <button
-              type="button"
-              key={i}
-              onClick={() => {
-                if (typeof a === "string") setValue("address", a);
-                else for (const [field, value] of Object.entries(a)) setValue(field, value);
-              }}
-            >
-              {addressLabel(a)}
-            </button>
-          ))}
+          {email && (
+            <section className="checkout-addresses" aria-label="Saved addresses">
+              <strong>Saved addresses</strong>
+              <p>{book.list.length
+                ? "Choose an address to fill in your details. Clearing the form keeps your saved addresses in My Account."
+                : "Enter your details below and select Save address to use them next time."}</p>
+              <AddressCards book={book} disabled={busy} onUse={(a) => {
+                for (const key of addressKeys) {
+                  setValue(key, typeof a === "string"
+                    ? key === "address" ? a : key === "email" ? email : ""
+                    : a[key]);
+                }
+                book.setMessage(typeof a === "string"
+                  ? "Street address filled. Complete the remaining details below."
+                  : "Delivery details filled. Edits apply only to this order unless saved separately.");
+              }} />
+            </section>
+          )}
           <DeliveryFields register={register} email={email} />
+          {email && (
+            <div className="address-save">
+              {book.list.length < 12 ? (
+                <button type="button" disabled={busy || book.saving}
+                  onClick={(event) => {
+                    if (event.currentTarget.form?.reportValidity()) void book.add(getValues());
+                  }}>
+                  Save address
+                </button>
+              ) : <small>Manage saved addresses in My Account to make room for another.</small>}
+              <button type="button" disabled={busy || book.saving}
+                onClick={() => {
+                  for (const key of addressKeys) setValue(key, "");
+                  book.setMessage("Delivery details cleared. Saved addresses are unchanged.");
+                }}>
+                Clear delivery details
+              </button>
+              <output>{book.message}</output>
+            </div>
+          )}
           <label className="wide">
             Gift message or delivery instructions (optional)
             <textarea rows={2} maxLength={400} {...register("gift")} />
@@ -644,12 +754,18 @@ export function Checkout({
           {!online && <small>Online payments are currently unavailable.</small>}
           {paymentScript}
           {paymentError}
-          {(error || current?.error) && (
-            <output className="wide">{error || current?.error}</output>
+          {error && (
+            <output className="wide">{error}</output>
           )}
-          <button className="btn wide" disabled={!quote || busy}>
-            {busy ? "Processing…" : "Place order"} {quote && money(quote.total)}
-          </button>
+          {busy && error ? (
+            <button type="button" className="btn wide" onClick={() => location.reload()}>
+              Refresh checkout
+            </button>
+          ) : (
+            <button className="btn wide" disabled={!quote || busy || book.saving}>
+              {busy ? "Processing…" : "Place order"} {quote && money(quote.total)}
+            </button>
+          )}
         </form>
       )}
     </div>
@@ -659,73 +775,51 @@ export function Addresses({ saved, email }: { saved: SavedAddress[]; email: stri
   const { register, handleSubmit, reset } = useForm<Record<string, string>>({
     defaultValues: { email },
   });
-  const [list, L] = useState(saved),
-    [busy, setBusy] = useState(false),
-    [message, setMessage] = useState("");
-  async function save(address: SavedAddress[], adding = false) {
-    setBusy(true);
-    setMessage("");
-    try {
-      await send({ action: "address", address });
-      L(address);
-      if (adding) reset();
-      setMessage(adding ? "Address saved." : "Address removed.");
-    } catch (e) {
-      setMessage((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
+  const book = useAddressBook(saved);
   return (
     <>
-      {!list.length && <p>Save a delivery address to use at checkout.</p>}
-      {list.map((a, i) => (
-        <p className="saved-address" key={i}>
-          {addressLabel(a)}
-          <button
-            disabled={busy}
-            onClick={() => save(list.filter((_, j) => j !== i))}
-          >
-            Remove
-          </button>
-        </p>
-      ))}
-      {list.length < 12 ? (
+      <p>Add or delete saved addresses here. At checkout, you can use a saved address or enter a new one.</p>
+      <AddressCards book={book} />
+      {book.list.length < 12 ? (
         <form
           className="delivery"
-          onSubmit={handleSubmit((values) => {
-            const address = Object.fromEntries(
-              Object.entries(values).map(([field, value]) => [field, value.trim()]),
-            ) as DeliveryAddress;
-            if (list.some((a) => addressLabel(a) === addressLabel(address)))
-              return setMessage("This address is already saved.");
-            return save([...list, address], true);
+          onSubmit={handleSubmit(async (values) => {
+            if (await book.add(values)) reset();
           })}
         >
+          <strong>Add a new address</strong>
           <DeliveryFields register={register} email={email} />
-          <button className="btn" disabled={busy}>
+          <button className="btn" disabled={book.saving}>
             Save address
           </button>
         </form>
       ) : (
         <p>Remove an address to save another.</p>
       )}
-      <output>{message}</output>
+      <output>{book.message}</output>
     </>
   );
 }
-export function Reorder({ items }: { items: Item[] }) {
+export function Reorder({ items, printable }: { items: Item[]; printable: boolean }) {
   return (
     <>
-      <button
-        className="btn"
-        onClick={() => useBag.setState({ items, panel: "Shopping bag" })}
-      >
-        Reorder · replace bag
-      </button>
-      <button className="btn outline" onClick={() => window.print()}>
-        Print receipt
-      </button>
+      {items.length > 0 && (
+        <button className="btn" onClick={() => {
+          const bag = useBag.getState().items;
+          if (bag.length && !window.confirm("Replace your current bag with these items?")) return;
+          useBag.setState({
+            items: items.map(({ sku, qty }) => ({ sku, qty })),
+            panel: "Shopping bag",
+          });
+        }}>
+          Reorder
+        </button>
+      )}
+      {printable && (
+        <button className="btn outline" onClick={() => window.print()}>
+          Print order details
+        </button>
+      )}
     </>
   );
 }

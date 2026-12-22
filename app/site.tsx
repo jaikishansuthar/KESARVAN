@@ -18,6 +18,7 @@ import { getStorefront } from "@/lib/storefront";
 import { sql } from "drizzle-orm";
 import { notFound, redirect } from "next/navigation";
 import { Hero, Categories, Grid, Cart, Card, Gallery } from "./store";
+import { orderState } from "@/lib/order-state";
 import { Form, Checkout, Addresses, Reorder, ContactForm } from "./forms";
 import { Palace } from "@/components/layout/Logo";
 import "./contact.css";
@@ -426,25 +427,30 @@ export async function renderStore(path: string, q: Record<string, string>) {
         return (
           <>
             <p>Order reference {q.id}</p>
-            <Link href="/track-order">Check order status →</Link>
+            <Link href={"/track-order?id=" + encodeURIComponent(q.id || "")}>Check order status →</Link>
           </>
         );
-      if (path === "order/failed")
+      if (path === "order/failed") {
+        const uncertain = q.reason === "unverified";
+        title = uncertain ? "Payment status unconfirmed" : "Checkout incomplete";
         return (
           <section>
-            <p>
-              {q.reason === "unverified"
-                ? "We couldn’t confirm your payment. Check your order before paying again."
-                : "Checkout failed. Your items are still in your bag."}
-            </p>
-            {q.id && <p>Order reference {q.id}</p>}
-            <Link className="btn" href="/checkout">Start checkout again</Link>
-            {links(["track-order", "contact"])}
+            <p>{uncertain
+              ? "We couldn’t confirm your payment. Check the status before paying again."
+              : "Checkout failed. Your items are still in your bag. If you were charged, contact support before retrying."}</p>
+            {q.id && <p>Reference {q.id}</p>}
+            {uncertain ? (
+              <Link className="btn" href={"/track-order?id=" + encodeURIComponent(q.id || "")}>Check order status</Link>
+            ) : (
+              <Link className="btn" href="/checkout">Return to checkout</Link>
+            )}
+            <p><Link href="/contact">Contact support</Link></p>
           </section>
         );
+      }
       if (path === "track-order")
         return (
-          <Form action="track" fields={["id", "email"]} label="Track order" />
+          <Form action="track" fields={["id", "email"]} defaults={{ id: q.id || "", email: u?.email || "" }} label="Track order" />
         );
       if (["login", "register", "forgot-password"].includes(path)) {
         if (q.token && path === "forgot-password") title = "Reset password";
@@ -537,13 +543,17 @@ export async function renderStore(path: string, q: Record<string, string>) {
             id: string;
             total: number;
             status: string;
-            details: InvoiceDetails;
+            details: InvoiceDetails & { method?: string };
             created: Date;
             lines: (Item & { name: string })[];
           }>(
             sql`select id,total,status,details,created,(select jsonb_agg(jsonb_build_object('sku',sku,'qty',qty,'name',snapshot->>'name')) from order_items i where i.id=o.id) lines from orders o where uid=${u.id} and (${id || ""}='' or id::text=${id || ""}) order by created desc`,
           );
           if (id && !orders.length) notFound();
+          if (id) {
+            const state = orderState(orders[0].status);
+            if (state.failed || state.review) title = "Checkout details";
+          }
           return (
             <>
               {!orders.length && (
@@ -555,47 +565,55 @@ export async function renderStore(path: string, q: Record<string, string>) {
                   </Link>
                 </section>
               )}
-              {orders.map((o) => (
-                <section key={o.id}>
-                  <Link
-                    className="account-order"
-                    href={"/account/orders/" + o.id}
-                  >
-                    <strong>{money(o.total)}</strong>
+              {orders.map((o) => {
+                const state = orderState(o.status, o.details.method);
+                const attempt = state.failed || state.review;
+                return (
+                <section key={o.id} className="order-record">
+                  <div className="account-order">
+                    <strong>{attempt ? "Checkout amount " : "Order total "}{money(o.total)}</strong>
                     <span>{o.status}</span>
-                    <small>Order {o.id}</small>
-                  </Link>
-                  {id && (
+                    <small>{new Date(o.created).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })} · {attempt ? "Reference" : "Order"} {o.id}</small>
+                  </div>
+                  {state.message && <p>{state.message}</p>}
+                  {!id ? (
+                    <Link className="order-link" href={"/account/orders/" + o.id}>
+                      {attempt ? "View checkout details" : "View order details"}
+                    </Link>
+                  ) : (
                     <>
-                      {o.lines.map((l) => (
-                        <p key={l.sku}>
-                          {l.qty} × {l.name} ({l.sku})
-                        </p>
+                      {(o.lines || []).map((l) => (
+                        <p key={l.sku}>{l.qty} × {l.name} ({l.sku})</p>
                       ))}
-                      {o.details.invoice &&
-                        [
-                          "Confirmed",
-                          "Paid",
-                          "Packed",
-                          "Dispatched",
-                          "Delivered",
-                          "Refunded",
-                        ].includes(o.status) && (
-                          <pre style={{ whiteSpace: "pre-wrap" }}>
-                            {invoiceText(o.details, o.created)}
-                          </pre>
+                      {o.details.invoice && state.document && (
+                        <pre style={{ whiteSpace: "pre-wrap" }}>
+                          {invoiceText(o.details, o.created)}
+                        </pre>
+                      )}
+                      <div className="order-actions">
+                        {state.failed && <Link className="btn" href="/cart">Review bag</Link>}
+                        {(state.document || o.status === "Cancelled") && (
+                          <Reorder items={o.lines || []} printable={state.document} />
                         )}
-                      <Reorder items={o.lines} />
-                      <Form
-                        action="enquiry"
-                        data={{ email: u.email, topic: "order", orderId: o.id }}
-                        fields={["message"]}
-                        label="Request cancellation or refund"
-                      />
+                        {!state.request && <Link className="order-link" href="/contact">Contact support</Link>}
+                      </div>
+                      {state.request && (
+                        <details className="order-request">
+                          <summary>Request {state.request}</summary>
+                          <p>The shop will review your request. Sending it won’t change your order status.</p>
+                          <Form
+                            action="enquiry"
+                            data={{ email: u.email, topic: "order", orderId: o.id, request: state.request }}
+                            fields={["message"]}
+                            label={"Send " + state.request + " request"}
+                          />
+                        </details>
+                      )}
                     </>
                   )}
                 </section>
-              ))}
+                );
+              })}
             </>
           );
         }

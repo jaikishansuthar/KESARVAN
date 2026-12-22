@@ -1,3 +1,4 @@
+import { orderState } from "@/lib/order-state";
 import { razorpay } from "@/lib/razorpay";
 import { throttle } from "@/lib/limits";
 import { invoiceTerms, issueInvoice } from "@/lib/invoice";
@@ -111,15 +112,19 @@ export async function POST(req: Request) {
         orderId:
           a === "enquiry" && b.orderId ? z.uuid().parse(b.orderId) : undefined,
       };
-      if (
-        data.orderId &&
-        !(
-          await rows(
-            sql`select 1 from orders where id=${data.orderId} and uid=${uid}`,
-          )
-        ).length
-      )
-        throw Error();
+      if (data.orderId || b.request !== undefined) {
+        if (!uid || !data.orderId || data.topic !== "order") throw Error();
+        const [order] = await rows(
+          sql`select status,details->>'method' as method from orders where id=${data.orderId} and uid=${uid}`,
+        );
+        const request = order && orderState(order.status, order.method).request;
+        if (!request || b.request !== request)
+          return json({ error: "This request is unavailable for the current order status. Refresh the order details." }, { status: 409 });
+        await db().execute(
+          sql`insert into records(uid,kind,data) values(${uid},'enquiry',${JSON.stringify({ ...data, request })})`,
+        );
+        return json({ message: "Request sent for review." });
+      }
       return run(
         sql`insert into records(uid,kind,data) values(${uid},${a},${JSON.stringify(data)})`,
       );
@@ -131,7 +136,9 @@ export async function POST(req: Request) {
         )
       )[0];
       return json({
-        message: o ? [o.status, o.shipment].join(" ") : "Order not found",
+        message: o
+          ? [o.status, o.shipment, orderState(o.status).message].filter(Boolean).join(" · ")
+          : "Order not found",
       });
     }
     if (a === "verify") {
@@ -226,7 +233,7 @@ export async function POST(req: Request) {
           sql`select response,status from checkout_requests join orders using(id) where id=${id} and fingerprint=${fingerprint}`,
         );
         if (prior) {
-          if (!prior.response || (online && prior.status !== "Pending"))
+          if (!prior.response || (online ? prior.status !== "Pending" : !orderState(prior.status).placed))
             throw Error("Check order status");
           return json(prior.response);
         }
@@ -252,10 +259,11 @@ export async function POST(req: Request) {
           );
           if (!claim.length) {
             const [previous] = await rows(
-              sql`select response from checkout_requests where id=${id} and fingerprint=${fingerprint}`,
+              sql`select response,status from checkout_requests join orders using(id) where id=${id} and fingerprint=${fingerprint}`,
               tx,
             );
-            if (!previous?.response) throw Error();
+            if (!previous?.response || (online ? previous.status !== "Pending" : !orderState(previous.status).placed))
+              throw Error("Check order status");
             return previous.response;
           }
         }
@@ -284,7 +292,8 @@ export async function POST(req: Request) {
           )[0];
           if (!c) throw Error("Coupon not applicable");
           const [usage] = await rows(
-            sql`select count(*) as used from redemptions where code=${b.code.trim().toUpperCase()}`,
+            sql`select count(*) as used from redemptions r join orders o on o.id=r.order_id
+                where r.code=${b.code.trim().toUpperCase()} and o.status not in ('Failed','Expired','Cancelled')`,
             tx,
           );
           if (Number(usage.used) >= Number(c.max_uses))

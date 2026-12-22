@@ -8,10 +8,10 @@ import { seeds, content, Product, localImage } from "./data";
 export const demo =
   process.env.DEMO_MODE === "true" ||
   (!process.env.DATABASE_URL && process.env.NODE_ENV !== "production");
-function connect() {
-  if (process.env.DATABASE_URL)
+function connect(url: string | undefined) {
+  if (url)
     return remote(
-      postgres(process.env.DATABASE_URL, { max: 5, prepare: false }),
+      postgres(url, { max: 5, prepare: false, connect_timeout: 10 }),
     ) as unknown as ReturnType<typeof drizzle>;
   if (!demo) throw Error("Configure DATABASE_URL or DEMO_MODE=true locally");
   return drizzle(new PGlite(process.env.LOCAL_DB || ".localdb"));
@@ -19,10 +19,25 @@ function connect() {
 type Db = ReturnType<typeof connect>;
 const state = globalThis as typeof globalThis & {
   shopDatabase?: Db;
+  shopDatabaseUrl?: string;
   shopReady?: Promise<void>;
 };
+// Next dev keeps globalThis alive across .env.local reloads.
+function syncConnection() {
+  const url = process.env.DATABASE_URL;
+  if (state.shopDatabaseUrl !== url) {
+    const previous = state.shopDatabase?.$client;
+    if (previous && "end" in previous && typeof previous.end === "function")
+      void previous.end().catch(() => {});
+    state.shopDatabase = undefined;
+    state.shopReady = undefined;
+    state.shopDatabaseUrl = url;
+  }
+  return url;
+}
 export function db() {
-  return (state.shopDatabase ??= connect());
+  const url = syncConnection();
+  return (state.shopDatabase ??= connect(url));
 }
 export async function rows<T = Record<string, string>>(
   statement: SQL,
@@ -75,7 +90,8 @@ export async function migrate(seed = false) {
   });
 }
 export function ready() {
-  return (state.shopReady ??= process.env.DATABASE_URL
+  const url = syncConnection();
+  return (state.shopReady ??= url
     ? Promise.resolve()
     : migrate(true));
 }

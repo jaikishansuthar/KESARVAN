@@ -5,11 +5,12 @@ export function razorpay() {
   const primary = [process.env.RAZORPAY_KEY_ID, process.env.RAZORPAY_KEY_SECRET];
   const alternate = [process.env.RAZOR_KEY_ID, process.env.RAZOR_KEY_SECRET];
   const legacy = [process.env.RAZOR_KEY, process.env.RAZOR_SECRET];
-  const [key, secret] = primary.every(Boolean)
-    ? primary
-    : alternate.every(Boolean)
-      ? alternate
-      : legacy;
+  // An explicitly configured store pair takes precedence, even if incomplete.
+  const [key, secret] = legacy.some(Boolean)
+    ? legacy
+    : primary.some(Boolean)
+      ? primary
+      : alternate;
   const webhook =
     process.env.RAZOR_WEBHOOK_SECRET || process.env.RAZORPAY_WEBHOOK_SECRET;
   const enabled = !!(

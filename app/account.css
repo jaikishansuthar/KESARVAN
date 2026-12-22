@@ -148,7 +148,6 @@
   outline: 2px solid var(--gold);
   outline-offset: 2px;
 }
-.account-content .saved-address,
 .account-order {
   display: flex;
   justify-content: space-between;
@@ -158,7 +157,6 @@
   padding: 14px 0;
   border-bottom: 1px solid var(--line);
 }
-.saved-address button,
 .account-access a {
   color: var(--wine);
   font-weight: 700;
@@ -174,6 +172,41 @@
 .account-order small {
   width: 100%;
   color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.order-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+}
+.order-link, .order-request summary {
+  display: inline-block;
+  color: var(--wine);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.account-order + .order-link {
+  margin-top: 16px;
+}
+.order-request {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin-top: 20px;
+}
+.order-record pre {
+  overflow-wrap: anywhere;
+}
+@media print {
+  .account-menu, .order-actions, .order-request, .consent {
+    display: none !important;
+  }
+  .account-layout {
+    display: block;
+  }
 }
 .account-order span {
   border-radius: 20px;

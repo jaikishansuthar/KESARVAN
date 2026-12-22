@@ -59,12 +59,75 @@
   padding-top: 20px;
   margin-top: 6px;
 }
-.delivery > button:not(.btn) {
+.checkout-addresses p {
+  margin: 4px 0 12px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.address-book {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+.address-book:empty {
+  display: none;
+}
+.saved-address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 14px 16px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 14px;
+}
+.address-details {
+  display: grid;
+  flex: 1 1 260px;
+  min-width: 0;
   overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.address-details strong {
+  font-size: 16px;
+  margin-bottom: 4px;
+}
+.address-contact {
+  color: var(--muted);
+}
+.address-actions,
+.address-save {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.address-actions button,
+.address-save button {
+  flex: none;
+  white-space: nowrap;
+  min-height: 40px;
+  color: var(--wine);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.address-actions .address-use,
+.address-save button:first-child {
   background: var(--cream);
-  padding: 10px;
-  border-radius: 6px;
-  text-align: left;
+  padding: 6px 12px;
+  border-radius: 8px;
+  text-decoration: none;
+}
+.address-save output:not(:empty) {
+  flex-basis: 100%;
+  display: block;
+  margin-top: 8px;
+  font-size: 14px;
 }
 .checkout :is(input:not([type="checkbox"]), textarea, select) {
   min-width: 0;

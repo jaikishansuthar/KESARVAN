@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { viewer } from "@/lib/auth";
 import { can } from "@/lib/commerce";
-import { catalog, cms, rows } from "@/lib/db";
+import { orderState } from "@/lib/order-state";
+import { catalog, cms, rows, demo } from "@/lib/db";
 import { sql } from "drizzle-orm";
 import { redirect, notFound } from "next/navigation";
 import { Form } from "../forms";
@@ -25,15 +26,15 @@ export default async function Admin() {
       {u.role} · {u.email}
       {can(u.role, "support") && (
         <>
-          <h2>Recent orders</h2>
+          <h2>Recent orders and checkout attempts</h2>
           <p>
-            {orders.length} orders ·{" "}
+            {orders.filter((o) => orderState(o.status).placed).length} confirmed or fulfilled orders ·{" "}
             {money(
               orders
-                .filter((o) => ["Paid", "Delivered"].includes(o.status))
+                .filter((o) => orderState(o.status).placed)
                 .reduce((n, o) => n + Number(o.total), 0),
             )}{" "}
-            paid or delivered
+            order value including COD
           </p>
           {orders.map((o) => (
             <details key={o.id}>
@@ -44,18 +45,15 @@ export default async function Admin() {
                 {JSON.stringify(o.details, null, 2)}
                 {JSON.stringify(o.lines)}
               </pre>
-              <Form
-                action="status"
-                fields={["shipment"]}
-                data={{ id: o.id }}
-                refresh
-              >
-                <select name="status">
-                  <option>Packed</option>
-                  <option>Dispatched</option>
-                  <option>Delivered</option>
-                </select>
-              </Form>
+              {orderState(o.status).next && (
+                <Form
+                  action="status"
+                  fields={o.status === "Packed" && !o.shipment ? ["shipment"] : []}
+                  data={{ id: o.id, status: orderState(o.status).next }}
+                  label={"Mark as " + orderState(o.status).next}
+                  refresh
+                />
+              )}
               {can(u.role, "store") &&
                 o.status === "Confirmed" &&
                 !o.shipment && (
@@ -67,7 +65,7 @@ export default async function Admin() {
                   />
                 )}
               {can(u.role, "store") &&
-                process.env.SHIPROCKET_TOKEN &&
+                !demo && process.env.SHIPROCKET_TOKEN &&
                 !o.shipment &&
                 ["Confirmed", "Paid", "Packed"].includes(o.status) && (
                   <Form
@@ -77,7 +75,7 @@ export default async function Admin() {
                     refresh
                   />
                 )}
-              {can(u.role, "admin") &&
+              {!demo && can(u.role, "admin") &&
                 o.payment &&
                 ["Paid", "Delivered"].includes(o.status) && (
                   <Form

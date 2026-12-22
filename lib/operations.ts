@@ -18,6 +18,7 @@ export async function release(id: string, status: "Expired" | "Failed" | "Cancel
       await tx.execute(
         sql`update variants v set stock=stock+i.qty from order_items i where i.id=${id} and i.sku=v.sku`,
       );
+    else if (status === "Cancelled") throw Error("Check order status");
   });
 }
 export async function checkPayment(o: { id: string; payment: string; total: number }, unpaid: "Expired" | "Failed") {
